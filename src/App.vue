@@ -46,22 +46,13 @@
           />
           <v-btn
             class="play-toggle-btn"
-            :icon="isRunning ? 'mdi-stop' : 'mdi-play'"
-            :color="isRunning ? 'primary' : 'success'"
+            :icon="isRunning || isStarting ? 'mdi-stop' : 'mdi-play'"
+            :color="isRunning || isStarting ? 'primary' : 'success'"
             variant="flat"
             size="small"
-            :loading="isStarting"
-            :title="isStarting ? 'Preparing audio; use Stop to cancel' : isRunning ? 'Stop (Space)' : 'Play (Space)'"
-            :aria-label="isStarting ? 'Preparing audio' : isRunning ? 'Stop playback' : 'Play'"
+            :title="isStarting ? 'Cancel playback preparation (Space)' : isRunning ? 'Stop (Space)' : 'Play (Space)'"
+            :aria-label="isStarting ? 'Cancel playback preparation' : isRunning ? 'Stop playback' : 'Play'"
             @click="toggleSequencer"
-          />
-          <v-btn
-            icon="mdi-stop"
-            variant="text"
-            size="small"
-            title="Stop and return to start"
-            aria-label="Stop and return to start"
-            @click="stopSequencer"
           />
         </div>
         <div class="position-display">

@@ -1012,7 +1012,7 @@
     top: 0;
     z-index: 15;
     display: grid;
-    grid-template-columns: 132px minmax(0, 1fr) 50px;
+    grid-template-columns: max-content minmax(0, 1fr) 50px;
     padding: 6px;
     gap: 6px;
   }

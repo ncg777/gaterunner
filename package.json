@@ -1,6 +1,6 @@
 {
   "name": "gaterunner",
-  "version": "2026.11.13",
+  "version": "2026.12.07",
   "scripts": {
     "help:generate": "tsx scripts/generateHelp.ts",
     "help:check": "tsx scripts/generateHelp.ts --check",

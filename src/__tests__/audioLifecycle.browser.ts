@@ -122,11 +122,37 @@ export async function runTransportSleepChecks(app: InstanceType<typeof App>) {
     release: 0.05, filterEnabled: true, filterLfoEnabled: true, filterLfoAmount: 12,
     filterFrequency: 69, gain: -24, echoEnabled: false });
   app.tracks = [track]; app.selectedTrackId = track.id;
+  const controls = document.querySelector('.transport-controls')!;
+  const toggle = controls.querySelector<HTMLButtonElement>('.play-toggle-btn')!;
+  const checkToggle = (label: string, stopIcons: number) => {
+    check(toggle.getAttribute('aria-label') === label, `Expected the transport toggle to say ${label}`);
+    check(controls.querySelectorAll('.mdi-stop').length === stopIcons, `Unexpected number of Stop icons for ${label}`);
+    check(!toggle.disabled && getComputedStyle(toggle).pointerEvents !== 'none', `${label} was not clickable`);
+  };
+  let finishPreparation = () => {};
+  const preparation = new Promise<void>(resolve => { finishPreparation = resolve; });
   try {
+    checkToggle('Play', 0);
+    app.audioSleep = { cancel: () => preparation };
+    toggle.click();
+    await app.$nextTick();
+    checkToggle('Cancel playback preparation', 1);
+    toggle.click();
+    finishPreparation();
+    const startDeadline = performance.now() + 3000;
+    while (app.isStarting && performance.now() < startDeadline) await wait(20);
+    check(!app.isStarting && !app.isRunning, 'Cancelling preparation started playback');
+    checkToggle('Play', 0);
+
     await app.startSequencer();
+    await app.$nextTick();
     check(app.isRunning && context.state === 'running', 'Play failed');
+    checkToggle('Stop playback', 1);
     await wait(300);
-    app.stopSequencer();
+    toggle.click();
+    await app.$nextTick();
+    check(!app.isRunning && app.transportPosition === '00:00.000', 'Stop did not reset the playhead');
+    checkToggle('Play', 0);
     const firstSleep = app.audioSleep;
     app.stopSequencer();
     check(app.audioSleep === firstSleep, 'Repeated Stop lost the pending suspend');
@@ -146,6 +172,7 @@ export async function runTransportSleepChecks(app: InstanceType<typeof App>) {
     check(app.isRunning && context.state === 'running', 'Play failed after idle suspension');
     return { repeatedStop: true, rapidRestart: true, tailDrained: true, idleClickStayedAsleep: true, restart: true };
   } finally {
+    finishPreparation();
     app.stopSequencer();
     await app.audioSleep?.cancel(); app.audioSleep = null;
     Object.values(app.trackSynths).forEach(chain => app.disposeTrackChain(chain));

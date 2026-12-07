@@ -48,6 +48,9 @@ It is useful for:
   and share a working draft through its URL.
 - **Installable web app:** use the hosted PWA or run the Vue application locally.
 
+Version **2026.12.07** uses a single **Play/Stop** control that also cancels
+playback preparation.
+
 Version **2026.11.13** keeps the loop and playhead in time when you change BPM
 during live audio or MIDI playback. Tempo changes take effect after the queued
 audio window. Stop rendered Development playback before changing its tempo.
