@@ -165,7 +165,7 @@ try {
     const app = document.querySelector('#app').__vue_app__._instance.proxy;
     const { normalizePresetData } = await import('/gaterunner/src/presets.ts');
     const tick = () => new Promise(resolve => setTimeout(resolve, 90));
-    app.applyDraftData(normalizePresetData({ bpm: 60, forte: '12-1.00', tracks: [{ id: 'preview', sequenceInput: '1 0 2 0', lengthFactor: 100, lengthOffset: 0 }] }));
+    app.applyDraftData(normalizePresetData({ bpm: 60, forte: '12-1.00', tracks: [{ id: 'preview', octave: 0, sequenceInput: '1 0 2 0', lengthFactor: 100, lengthOffset: 0 }] }));
     app.openEditor('playback'); await tick();
     const geometry = () => document.querySelector('.track-note-preview path').getAttribute('d').split('M').slice(1).map(part => ({ x: parseFloat(part), width: parseFloat(part.split('h')[1]) }));
     const editSlider = async (label, value) => {
@@ -175,11 +175,22 @@ try {
       input.value = String(value); input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await tick();
     };
+    const readPianoRollLength = async () => {
+      app.openEditor('sequence'); await tick();
+      const gate = document.querySelector('.note-gate[data-step="0"]');
+      const cell = document.querySelector('.note-cell[data-step="0"][data-row="0"]');
+      const length = gate.getBoundingClientRect().width / cell.getBoundingClientRect().width;
+      app.openEditor('playback'); await tick();
+      return length;
+    };
     const fullWidth = geometry()[0].width;
+    const pianoRollShowsGateAcrossRest = await readPianoRollLength() === 2;
     await editSlider('Track Note Length', 50);
     const lengthSliderUpdatesPreview = geometry()[0].width === fullWidth / 2 && app.currentTrack.lengthFactor === 50;
+    const lengthSliderUpdatesPianoRoll = await readPianoRollLength() === 1;
     await editSlider('Fixed Note Length', 0.5);
     const fixedLengthUpdatesPreview = geometry()[0].width === 37.5;
+    const fixedLengthUpdatesPianoRoll = await readPianoRollLength() === 1.5;
     app.handleTrackDraftChange({ ...app.currentTrack, phase: 1 }); await tick();
     const phaseUpdatesPreview = geometry()[0].x === 25;
     app.handleTrackDraftChange({ ...app.currentTrack, phase: 0, lengthOffset: 0, lengthFactor: 100, sequenceInput: Array(128).fill('1').join(' ') }); await tick();
@@ -196,7 +207,9 @@ try {
     app.addTrack('rhythmic'); await tick();
     app.openEditor('generator'); await tick();
     const drumInstrumentNavigation = app.$refs.trackEditor.activeControlTab === 'drum-sounds';
-    return { lengthSliderUpdatesPreview, fixedLengthUpdatesPreview, phaseUpdatesPreview, longSequencePreview, renamePreservesEditor, shrinkingScaleKeepsRows, drumInstrumentNavigation };
+    return { lengthSliderUpdatesPreview, fixedLengthUpdatesPreview, pianoRollShowsGateAcrossRest,
+      lengthSliderUpdatesPianoRoll, fixedLengthUpdatesPianoRoll, phaseUpdatesPreview, longSequencePreview,
+      renamePreservesEditor, shrinkingScaleKeepsRows, drumInstrumentNavigation };
   })()`);
   for (const [name, passed] of Object.entries(review)) assert.equal(passed, true, name);
   Object.assign(checks, review);
@@ -209,14 +222,25 @@ try {
     const set = text => app.$refs.trackEditor.handleSequenceChange(text);
     const grid = () => document.querySelector('.sequence-grid-scroll');
     const cell = (step, row) => grid().querySelector('.note-cell[data-step="' + step + '"][data-row="' + row + '"]');
+    const gates = step => [...grid().querySelectorAll('.note-gate[data-step="' + step + '"]')];
     const button = label => document.querySelector('.sequence-grid [aria-label="' + label + '"]');
     const action = text => [...document.querySelectorAll('.grid-tools button')].find(el => el.textContent === text);
     const width = () => parseFloat(getComputedStyle(grid().querySelector('.note-grid')).getPropertyValue('--step-width'));
     const center = () => (grid().scrollLeft + (grid().clientWidth - 96) / 2) / width();
     app.applyDraftData(normalizePresetData({
-      bpm: 120, forte: '12-1.00', tracks: [{ id: 'piano-roll', octave: 0, sequenceInput: pattern(97) }]
+      bpm: 120, forte: '12-1.00', tracks: [{ id: 'piano-roll-duration', octave: 0,
+        sequenceInput: '0 3 0 0 1', lengthFactor: 150, lengthOffset: 0.5 }]
     }));
     app.openEditor('sequence'); await tick();
+    const chordGatesMatch = gates(1).length === 2 && gates(1).every(gate => gate.getBoundingClientRect().width === 5 * width());
+    const lastGate = gates(4)[0];
+    const wrapsBaseLengthAndShowsTail = lastGate.getBoundingClientRect().width === 3.5 * width() && !cell(5, 0);
+    const coveredCell = cell(3, 0).getBoundingClientRect();
+    const gatesLeaveCellsClickable = document.elementFromPoint(coveredCell.x + coveredCell.width / 2,
+      coveredCell.y + coveredCell.height / 2) === cell(3, 0);
+    app.applyDraftData(normalizePresetData({
+      bpm: 120, forte: '12-1.00', tracks: [{ id: 'piano-roll', octave: 0, sequenceInput: pattern(97) }]
+    })); await tick();
     const opensAtLowRow = grid().scrollLeft === 0 && grid().scrollTop === grid().scrollHeight - grid().clientHeight;
     grid().scrollLeft = 29 * width(); grid().scrollTop = 36 * 22; await tick();
     const stepRuler = grid().querySelector('.step-number[data-step="32"]').getBoundingClientRect();
@@ -224,6 +248,7 @@ try {
     const targetRect = target.getBoundingClientRect();
     const lane = target.closest('.grid-row').querySelector('.note-key').getBoundingClientRect();
     const bounds = grid().getBoundingClientRect();
+    const offscreenGateStaysVisible = !cell(0, 0) && gates(0)[0].getBoundingClientRect().right > targetRect.left;
     const pinnedLabels = Math.abs(stepRuler.left - targetRect.left) < 1 && Math.abs(stepRuler.top - bounds.top) < 1
       && Math.abs(lane.top - targetRect.top) < 1 && Math.abs(lane.left - bounds.left) < 1;
     target.click(); await tick();
@@ -255,6 +280,8 @@ try {
     const y = canvas.height - 5;
     const firstPixel = ctx.getImageData(0, y, 1, 1).data;
     const lastPixel = ctx.getImageData(canvas.width - 1, y, 1, 1).data;
+    const middlePixel = ctx.getImageData(Math.floor(canvas.width / 2), y, 1, 1).data;
+    const overviewShowsGateAcrossRests = middlePixel.every((value, i) => value === firstPixel[i]);
     const overviewShowsEndpoints = !grid().querySelector('.note-cell') && firstPixel[3] === 255
       && firstPixel.every((value, i) => value === lastPixel[i]) && firstPixel[1] > 100;
     const plot = canvas.parentElement;
@@ -277,9 +304,10 @@ try {
     grid().scrollLeft = grid().scrollWidth; await tick();
     const last = cell(96, 0);
     last.focus({ preventScroll: true });
-    return { opensAtLowRow, pinnedLabels, distantEdit, zoomAnchors, reachesEnds, clampsShortenedPattern,
-      playbackAndPan, overviewShowsEndpoints, overviewReturnsToEdit, focusSurvivesScroll, keyboardResumes,
-      fallback, extendsEmptyPattern, cells1024, cells4096 };
+    return { chordGatesMatch, wrapsBaseLengthAndShowsTail, gatesLeaveCellsClickable, opensAtLowRow, pinnedLabels,
+      offscreenGateStaysVisible, distantEdit, zoomAnchors, reachesEnds, clampsShortenedPattern,
+      playbackAndPan, overviewShowsEndpoints, overviewShowsGateAcrossRests, overviewReturnsToEdit,
+      focusSurvivesScroll, keyboardResumes, fallback, extendsEmptyPattern, cells1024, cells4096 };
   })()`);
   for (const [name, passed] of Object.entries(pianoRoll)) {
     if (!name.startsWith('cells')) assert.equal(passed, true, name);
