@@ -35,7 +35,7 @@
             variant="outlined"
             @update:modelValue="handleSequenceChange(String($event ?? ''))"
           />
-          <SequenceGrid :track="sequenceTrack" :scale="scale" @change="handleSequenceChange" />
+          <SequenceGrid :track="sequenceTrack" :scale="scale" :pattern-id="sequencePatternId" @change="handleSequenceChange" />
           <RhythmTrackControls
             v-if="draftTrack.trackKind === 'rhythmic'"
             :track="sequenceTrack"

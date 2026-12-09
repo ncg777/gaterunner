@@ -187,10 +187,12 @@ try {
     document.querySelector('.track-name-input').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await tick();
     const renamePreservesEditor = app.$refs.trackEditor.activeControlTab === 'playback';
     app.openEditor('sequence'); await tick();
-    const up = document.querySelector('[aria-label="Show higher notes or drum lanes"]');
-    while (!up.disabled) { up.click(); await tick(); }
+    const grid = document.querySelector('.sequence-grid-scroll');
+    grid.scrollTop = 15;
+    grid.scrollLeft = grid.scrollWidth;
+    await tick();
     app.handleTrackDraftChange({ ...app.currentTrack, octave: 10 }); await tick();
-    const shrinkingScaleKeepsRows = document.querySelectorAll('.note-cell').length > 0;
+    const shrinkingScaleKeepsRows = document.querySelectorAll('.note-cell').length > 0 && grid.scrollTop === 0;
     app.addTrack('rhythmic'); await tick();
     app.openEditor('generator'); await tick();
     const drumInstrumentNavigation = app.$refs.trackEditor.activeControlTab === 'drum-sounds';
@@ -198,6 +200,100 @@ try {
   })()`);
   for (const [name, passed] of Object.entries(review)) assert.equal(passed, true, name);
   Object.assign(checks, review);
+  const pianoRoll = await evaluate(`(async () => {
+    const app = document.querySelector('#app').__vue_app__._instance.proxy;
+    const { normalizePresetData } = await import('/gaterunner/src/presets.ts');
+    const tick = () => new Promise(resolve => setTimeout(resolve, 90));
+    const pattern = length => Array.from({ length }, (_, step) => Number(step === 0 || step === length - 1)).join(' ');
+    const input = () => app.$refs.trackEditor.sequenceTrack.sequenceInput;
+    const set = text => app.$refs.trackEditor.handleSequenceChange(text);
+    const grid = () => document.querySelector('.sequence-grid-scroll');
+    const cell = (step, row) => grid().querySelector('.note-cell[data-step="' + step + '"][data-row="' + row + '"]');
+    const button = label => document.querySelector('.sequence-grid [aria-label="' + label + '"]');
+    const action = text => [...document.querySelectorAll('.grid-tools button')].find(el => el.textContent === text);
+    const width = () => parseFloat(getComputedStyle(grid().querySelector('.note-grid')).getPropertyValue('--step-width'));
+    const center = () => (grid().scrollLeft + (grid().clientWidth - 96) / 2) / width();
+    app.applyDraftData(normalizePresetData({
+      bpm: 120, forte: '12-1.00', tracks: [{ id: 'piano-roll', octave: 0, sequenceInput: pattern(97) }]
+    }));
+    app.openEditor('sequence'); await tick();
+    const opensAtLowRow = grid().scrollLeft === 0 && grid().scrollTop === grid().scrollHeight - grid().clientHeight;
+    grid().scrollLeft = 29 * width(); grid().scrollTop = 36 * 22; await tick();
+    const stepRuler = grid().querySelector('.step-number[data-step="32"]').getBoundingClientRect();
+    const target = cell(32, 8);
+    const targetRect = target.getBoundingClientRect();
+    const lane = target.closest('.grid-row').querySelector('.note-key').getBoundingClientRect();
+    const bounds = grid().getBoundingClientRect();
+    const pinnedLabels = Math.abs(stepRuler.left - targetRect.left) < 1 && Math.abs(stepRuler.top - bounds.top) < 1
+      && Math.abs(lane.top - targetRect.top) < 1 && Math.abs(lane.left - bounds.left) < 1;
+    target.click(); await tick();
+    const distantEdit = input() === pattern(97).split(' ').map((mask, i) => i === 32 ? '256' : mask).join(' ');
+    const beforeZoom = center();
+    const verticalScroll = grid().scrollTop;
+    button('Zoom in in time').click(); await tick();
+    const zoomAnchors = Math.abs(center() - beforeZoom) < 1 && grid().scrollTop === verticalScroll;
+    grid().scrollLeft = grid().scrollWidth; grid().scrollTop = 0; await tick();
+    const reachesEnds = !!cell(96, 52) && grid().scrollLeft === grid().scrollWidth - grid().clientWidth;
+    set('1 0 0'); await tick();
+    const clampsShortenedPattern = grid().scrollLeft === 0 && !!cell(2, 52);
+    app.detailOpen = false; await tick();
+    set(pattern(1024)); await tick();
+    app.detailOpen = true; await tick();
+    button('Reset time zoom to 100%').click(); await tick();
+    const cells1024 = grid().querySelectorAll('.note-cell').length;
+    set(pattern(4096)); await tick();
+    const cells4096 = grid().querySelectorAll('.note-cell').length;
+    await app.startSequencer();
+    await tick();
+    grid().scrollLeft = width() * 487; await tick();
+    button('Zoom in in time').click(); await tick();
+    const playbackAndPan = app.isRunning && input() === pattern(4096);
+    app.stopSequencer(); await tick();
+    action('Fit sequence').click(); await tick();
+    const canvas = grid().querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const y = canvas.height - 5;
+    const firstPixel = ctx.getImageData(0, y, 1, 1).data;
+    const lastPixel = ctx.getImageData(canvas.width - 1, y, 1, 1).data;
+    const overviewShowsEndpoints = !grid().querySelector('.note-cell') && firstPixel[3] === 255
+      && firstPixel.every((value, i) => value === lastPixel[i]) && firstPixel[1] > 100;
+    const plot = canvas.parentElement;
+    const rect = plot.getBoundingClientRect();
+    plot.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: rect.left + rect.width / 2, clientY: rect.bottom - 5 }));
+    await tick();
+    const overviewReturnsToEdit = !grid().querySelector('canvas') && Math.abs(center() - 2048) < 10 && input() === pattern(4096);
+    const focus = document.activeElement;
+    grid().scrollLeft += width() * 155; await tick();
+    const focusSurvivesScroll = document.activeElement === grid() && focus.matches('.note-cell');
+    grid().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); await tick();
+    const keyboardResumes = document.activeElement.matches('.note-cell') && Number(document.activeElement.dataset.step) > 2150;
+    set('1 invalid'); await tick();
+    const fallback = !grid() && document.querySelector('.grid-message').textContent.includes('integer sequence');
+    set(''); await tick();
+    action('+ 16 steps').click(); await tick();
+    action('Double').click(); await tick();
+    const extendsEmptyPattern = input() === Array(32).fill('0').join(' ') && !!cell(0, 0);
+    set(pattern(97)); await tick();
+    grid().scrollLeft = grid().scrollWidth; await tick();
+    const last = cell(96, 0);
+    last.focus({ preventScroll: true });
+    return { opensAtLowRow, pinnedLabels, distantEdit, zoomAnchors, reachesEnds, clampsShortenedPattern,
+      playbackAndPan, overviewShowsEndpoints, overviewReturnsToEdit, focusSurvivesScroll, keyboardResumes,
+      fallback, extendsEmptyPattern, cells1024, cells4096 };
+  })()`);
+  for (const [name, passed] of Object.entries(pianoRoll)) {
+    if (!name.startsWith('cells')) assert.equal(passed, true, name);
+  }
+  assert.ok(pianoRoll.cells1024 > 0 && pianoRoll.cells4096 <= pianoRoll.cells1024 + 53, JSON.stringify(pianoRoll));
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await delay(150);
+  assert.equal(await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.currentTrack.sequenceInput.split(' ').at(-1)`), '0', 'Space toggles the focused cell once');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.ok(await evaluate(`!document.activeElement.closest('.sequence-grid-scroll')`), 'Tab exits the roll');
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  checks.pianoRoll = pianoRoll;
+  console.log('Piano roll checks passed:', pianoRoll);
   const demo = JSON.parse(readFileSync('cli/fixtures/development-demo.json', 'utf8')).preset.data;
   await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.applyDraftData(${JSON.stringify(demo)})`);
   checks.phraseEditing = await evaluate(`(async () => {
@@ -269,20 +365,27 @@ try {
       // scrollIntoView alone can put the first cell underneath sticky note labels.
       await evaluate(`document.querySelector('.sequence-grid-scroll').scrollLeft = 0`);
       const original = await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.$refs.trackEditor.sequenceTrack.sequenceInput`);
-      await tap(`document.querySelector('.note-cell')`);
+      const lowCell = `document.querySelector('.note-cell[data-step="0"][data-row="0"]')`;
+      await tap(lowCell);
       assert.notEqual(await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.$refs.trackEditor.sequenceTrack.sequenceInput`), original, 'Touch edits notes at ' + width);
-      await tap(`document.querySelector('.note-cell')`);
+      await tap(lowCell);
       const transport = await evaluate(`(() => { const r = document.querySelector('.transport-bar').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`);
       assert.ok(transport.top >= 0 && transport.bottom < height, 'Transport stays visible while editing');
       // A 32-step phrase also overflows tablets; a 16-step phrase can fit naturally.
       await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.$refs.trackEditor.handleSequenceChange(${JSON.stringify(original + ' ' + original)})`); await delay(150);
       await evaluate(`document.querySelector('.sequence-grid-scroll').scrollLeft = 0`);
-      const gridPoint = await evaluate(`(() => { const r = document.querySelector('.note-cell').getBoundingClientRect(), grid = document.querySelector('.sequence-grid-scroll').getBoundingClientRect(); return { x: grid.right - 15, y: r.y + r.height / 2 }; })()`);
+      const gridPoint = await evaluate(`(() => { const r = (${lowCell}).getBoundingClientRect(), grid = document.querySelector('.sequence-grid-scroll').getBoundingClientRect(); return { x: grid.right - 24, y: r.y + r.height / 2 }; })()`);
       await swipe(gridPoint.x, gridPoint.y, -140, 0);
       const gridState = await evaluate(`(() => { const grid = document.querySelector('.sequence-grid-scroll'); return { left: grid.scrollLeft, width: grid.clientWidth, scrollWidth: grid.scrollWidth, hit: document.elementFromPoint(${gridPoint.x}, ${gridPoint.y})?.className }; })()`);
       assert.ok(gridState.left > 0, 'Touch swipe scrolls the note grid: ' + JSON.stringify({ width, gridPoint, gridState }));
+      const beforeVertical = await evaluate(`document.querySelector('.sequence-grid-scroll').scrollTop`);
+      await swipe(gridPoint.x, gridPoint.y - 85, 0, 80);
+      assert.ok(await evaluate(`document.querySelector('.sequence-grid-scroll').scrollTop`) < beforeVertical, 'Touch swipe scrolls to higher rows');
+      const unedited = await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.$refs.trackEditor.sequenceTrack.sequenceInput`);
+      assert.equal(unedited, original + ' ' + original, 'Panning leaves the pattern intact');
       const beforeScroll = await evaluate('window.scrollY');
-      await swipe(gridPoint.x, gridPoint.y, 0, -120);
+      const outsidePoint = await evaluate(`(() => { const r = document.querySelector('.sequence-grid-toolbar').getBoundingClientRect(); return { x: r.left + 10, y: r.bottom - 6 }; })()`);
+      await swipe(outsidePoint.x, outsidePoint.y, 0, -120);
       assert.ok(await evaluate('window.scrollY') > beforeScroll, 'Touch swipe scrolls the page');
       await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.$refs.trackEditor.handleSequenceChange(${JSON.stringify(original)})`); await delay(100);
     }
