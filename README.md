@@ -48,6 +48,10 @@ It is useful for:
   and share a working draft through its URL.
 - **Installable web app:** use the hosted PWA or run the Vue application locally.
 
+Version **2026.12.8** adds continuous scrolling and time zoom to the note and
+drum editors. Step numbers and lane names stay in view, and **Fit sequence**
+shows the whole pattern.
+
 Version **2026.12.07** uses a single **Play/Stop** control that also cancels
 playback preparation.
 

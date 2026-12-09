@@ -73,7 +73,7 @@ export const helpTopics: HelpTopic[] = [
     sections: [
       { title: 'Build the groove', steps: [
         'Use the arrangement toolbar to add a rhythmic track and select it. Open Sequence, clear the integer sequence and use + 16 steps.',
-        'Set Numerator 4 and Denominator 4 in Playback. In the grid, toggle Kick at steps 1 and 9, Snare at 5 and 13, and Closed Hi-Hat on odd-numbered steps. Use the row arrows to reach a lane.',
+        'Set Numerator 4 and Denominator 4 in Playback. In the grid, toggle Kick at steps 1 and 9, Snare at 5 and 13, and Closed Hi-Hat on odd-numbered steps. Scroll vertically to reach a lane or horizontally to reach later steps.',
         'Play the pattern. New grid hits use the maximum velocity for the selected bit width. Drum Sounds edits the selected lane’s synthesis, filtering and sends.',
         'To experiment with quieter hits, stop and inspect Velocity bits per lane in Sequence. With 2 bits each lane has levels 0–3; 0 is off and 3 is full. The integer field can enter intermediate velocities.',
         'For a separate two-lane example with 2 bits, 9 means first lane level 1 plus second lane level 2: 1 + 2 × 4. Changing lane order or bit width reinterprets existing numbers, so keep a saved copy before experimenting.',
@@ -206,7 +206,8 @@ export const helpTopics: HelpTopic[] = [
       ] } },
       { title: 'Use the grid or text', bullets: [
         'Separate decimal integers with spaces. The grid and Integer sequence field edit the same data; each column is a step and each row a pitch. The grid’s displayed step numbers start at 1.',
-        'Click a cell to toggle a pitch. + 16 steps appends zeros; Double duplicates the whole sequence. Page controls reach more than 32 steps, and row arrows reach more than eight pitches.',
+        'Scroll horizontally for later steps and vertically for higher pitches or drum lanes. The ruler and lane labels stay visible. Click or tap a cell to toggle it, or use the arrow keys to move and Space or Enter to edit. A touch drag scrolls the grid.',
+        'Use the time zoom controls to change step width. Select the percentage to reset to 100%. Fit sequence shows the whole pattern. If it opens an overview, select a position to zoom in before editing. + 16 steps appends rests, and Double repeats the whole sequence.',
         'Negative melodic values and values above the safe integer range cannot be edited in the grid; use the text field for supported signed sequences. Keep melodic magnitudes within 9,007,199,254,740,991 for exact integer representation. Drum masks use BigInt instead.',
         'For developed tracks, Editing pattern selects the base sequence or a captured phrase. Capturing phrases does not by itself replace the base sequence; sections select which phrases play.',
         'Zero is an empty attack step. Gate lengths normally extend toward the next nonempty step, subject to Note Length and articulation. Use a shorter gate to create audible silence.',
