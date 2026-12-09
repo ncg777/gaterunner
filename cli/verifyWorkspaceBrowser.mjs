@@ -235,9 +235,10 @@ try {
     const chordGatesMatch = gates(1).length === 2 && gates(1).every(gate => gate.getBoundingClientRect().width === 5 * width());
     const lastGate = gates(4)[0];
     const wrapsBaseLengthAndShowsTail = lastGate.getBoundingClientRect().width === 3.5 * width() && !cell(5, 0);
+    cell(3, 0).scrollIntoView({ block: 'nearest', inline: 'nearest' }); await tick();
     const coveredCell = cell(3, 0).getBoundingClientRect();
     const gatesLeaveCellsClickable = document.elementFromPoint(coveredCell.x + coveredCell.width / 2,
-      coveredCell.y + coveredCell.height / 2) === cell(3, 0);
+      coveredCell.y + coveredCell.height / 2)?.closest('.note-cell') === cell(3, 0);
     app.applyDraftData(normalizePresetData({
       bpm: 120, forte: '12-1.00', tracks: [{ id: 'piano-roll', octave: 0, sequenceInput: pattern(97) }]
     })); await tick();
