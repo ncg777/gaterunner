@@ -211,6 +211,7 @@ export const helpTopics: HelpTopic[] = [
         'Negative melodic values and values above the safe integer range cannot be edited in the grid; use the text field for supported signed sequences. Keep melodic magnitudes within 9,007,199,254,740,991 for exact integer representation. Drum masks use BigInt instead.',
         'For developed tracks, Editing pattern selects the base sequence or a captured phrase. Capturing phrases does not by itself replace the base sequence; sections select which phrases play.',
         'Zero is an empty attack step. Gate lengths normally extend toward the next nonempty step, subject to Note Length and articulation. Use a shorter gate to create audible silence.',
+        'The piano roll shows each note’s gate length from Track Note Length and Fixed Note Length in Playback. A gate can extend beyond the last editable step.',
       ] },
     ], related: ['tutorial-melody', 'playback', 'drums', 'phrases'],
   },

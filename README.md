@@ -48,6 +48,9 @@ It is useful for:
   and share a working draft through its URL.
 - **Installable web app:** use the hosted PWA or run the Vue application locally.
 
+Version **2026.12.9** shows calculated note lengths in the piano roll using
+**Track Note Length** and **Fixed Note Length**.
+
 Version **2026.12.8** adds continuous scrolling and time zoom to the note and
 drum editors. Step numbers and lane names stay in view, and **Fit sequence**
 shows the whole pattern.

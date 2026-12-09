@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchPostEffect } from 'vue';
 import type { PresetTrackData } from '../presets';
+import { getNoteDurationSteps, getStepDurations } from '../audio/stepDurations';
 import { drumVoiceLabel } from '../domain/rhythmTrack';
 import { editableSequence, toggleSequenceCell } from '../domain/sequenceEditor';
 
@@ -30,23 +31,42 @@ const rows = computed(() => Array.from({ length: rowCount.value }, (_, index) =>
   const row = rowCount.value - 1 - index;
   return { row, label: label(row), mask: ((1n << BigInt(bits.value)) - 1n) << BigInt(row * bits.value) };
 }));
+const noteGates = computed(() => {
+  const masks = values.value;
+  if (rhythmic.value || !masks?.length || !rowCount.value) return [];
+  const pitchMask = (1n << BigInt(rowCount.value)) - 1n;
+  const durations = getStepDurations(masks, mask => (mask & pitchMask) !== 0n);
+  const { lengthFactor, lengthOffset } = props.track;
+  const gates: { step: number; end: number; mask: bigint }[] = [];
+  masks.forEach((mask, step) => {
+    if ((mask & pitchMask) === 0n) return;
+    const end = step + getNoteDurationSteps(durations[step], lengthFactor, lengthOffset);
+    gates.push({ step, end, mask });
+  });
+  return gates;
+});
+const timelineSteps = computed(() => noteGates.value.reduce((end, gate) => Math.max(end, gate.end), count.value));
 const defaultWidth = computed(() => touchLayout.value ? 36 : 24);
 const rowHeight = computed(() => touchLayout.value ? 36 : 22);
 const bodyWidth = computed(() => Math.max(0, viewportWidth.value - gutter));
 const fitWidth = computed(() => Math.min(defaultWidth.value * zoomLevels[zoomLevels.length - 1],
-  bodyWidth.value / Math.max(1, count.value)));
+  bodyWidth.value / Math.max(1, timelineSteps.value)));
 const overview = computed(() => fit.value && bodyWidth.value > 0 && fitWidth.value < (touchLayout.value ? 24 : 12));
 const minZoom = computed(() => touchLayout.value ? 1 : 0);
 const stepWidth = computed(() => fit.value && fitWidth.value > 0
   ? fitWidth.value : defaultWidth.value * zoomLevels[Math.max(zoom.value, minZoom.value)]);
-const timelineWidth = computed(() => fit.value && fitWidth.value * count.value >= bodyWidth.value - 0.01
-  ? bodyWidth.value : stepWidth.value * count.value);
+const timelineWidth = computed(() => fit.value && fitWidth.value * timelineSteps.value >= bodyWidth.value - 0.01
+  ? bodyWidth.value : stepWidth.value * timelineSteps.value);
 const zoomPercent = computed(() => Math.round(stepWidth.value / defaultWidth.value * 100));
 const firstStep = computed(() => Math.max(0, Math.floor(scrollLeft.value / stepWidth.value) - 2));
 const endStep = computed(() => Math.min(count.value, Math.ceil((scrollLeft.value + bodyWidth.value) / stepWidth.value) + 2));
 const steps = computed(() => overview.value ? [] : Array.from(
   { length: Math.max(0, endStep.value - firstStep.value) }, (_, i) => firstStep.value + i,
 ));
+const visibleRowGates = computed(() => {
+  const gates = noteGates.value.filter(gate => gate.step < endStep.value && gate.end >= firstStep.value);
+  return rows.value.map(({ mask }) => gates.filter(gate => (gate.mask & mask) !== 0n));
+});
 const beat = computed(() => Math.max(1, props.track.denominator));
 const labelWidth = computed(() => String(count.value).length * 7 + 6);
 const rulerStride = computed(() => Math.max(1, Math.ceil(labelWidth.value / stepWidth.value)));
@@ -54,7 +74,7 @@ const overviewLabels = computed(() => Array.from(
   { length: Math.ceil(count.value / rulerStride.value) }, (_, i) => i * rulerStride.value,
 ));
 const tabStop = computed(() => {
-  if (overview.value || !rowCount.value || !bodyWidth.value) return undefined;
+  if (overview.value || !rowCount.value || !bodyWidth.value || scrollLeft.value >= count.value * stepWidth.value) return undefined;
   return visibleCell(cursor.value);
 });
 
@@ -249,17 +269,28 @@ watchPostEffect(() => {
   if (!ctx) return;
   plot.width = width;
   plot.height = height;
+  const styles = getComputedStyle(plot);
+  ctx.fillStyle = '#30353b';
+  const pixelsPerStep = width / timelineSteps.value;
+  const beatPixels = beat.value * pixelsPerStep;
+  const beatStride = beatPixels * Math.max(1, Math.ceil(8 / beatPixels));
+  for (let x = 0; x < masks.length * pixelsPerStep; x += beatStride) ctx.fillRect(Math.floor(x), 0, 1, height);
+  ctx.fillStyle = styles.getPropertyValue(rhythmic.value ? '--indicator-orange' : '--indicator-teal').trim();
+  if (!rhythmic.value) {
+    for (const gate of noteGates.value) {
+      const start = Math.floor(gate.step * pixelsPerStep);
+      const length = Math.max(1, Math.ceil(gate.end * pixelsPerStep) - start);
+      rows.value.forEach(({ mask }, index) => {
+        if (gate.mask & mask) ctx.fillRect(start, index * rowHeight.value + 4, length, rowHeight.value - 8);
+      });
+    }
+    return;
+  }
   const buckets = Array<bigint>(width).fill(0n);
   for (let step = 0; step < masks.length; step++) {
     const bucket = Math.floor(step / masks.length * width);
     buckets[bucket] |= masks[step];
   }
-  const styles = getComputedStyle(plot);
-  ctx.fillStyle = '#30353b';
-  const beatPixels = beat.value * width / masks.length;
-  const beatStride = beatPixels * Math.max(1, Math.ceil(8 / beatPixels));
-  for (let x = 0; x < width; x += beatStride) ctx.fillRect(Math.floor(x), 0, 1, height);
-  ctx.fillStyle = styles.getPropertyValue(rhythmic.value ? '--indicator-orange' : '--indicator-teal').trim();
   rows.value.forEach(({ mask }, index) => {
     for (let x = 0; x < width; x++) {
       if (buckets[x] & mask) ctx.fillRect(x, index * rowHeight.value + 4, 1, rowHeight.value - 8);
@@ -305,7 +336,7 @@ watchPostEffect(() => {
         <button v-if="overview && rowCount" type="button" class="overview-plot"
           aria-label="Sequence overview. Activate to zoom in and edit." @click="openOverview"
         ><canvas ref="canvas" /></button>
-        <div v-for="{ row, label: rowLabel, mask } in rows" :key="row" class="grid-row">
+        <div v-for="({ row, label: rowLabel, mask }, index) in rows" :key="row" class="grid-row">
           <span class="note-key" :title="rowLabel">{{ rowLabel }}</span>
           <div v-if="!overview" class="step-strip">
             <button v-for="step in steps" :key="step" type="button" class="note-cell"
@@ -315,7 +346,11 @@ watchPostEffect(() => {
               :aria-pressed="Boolean(values[step] & mask)"
               :tabindex="tabStop?.step === step && tabStop.row === row ? 0 : -1"
               @focus="cursor = { step, row }" @click="toggle(step, row)"
-            ><span /></button>
+            ><span v-if="rhythmic" /></button>
+          </div>
+          <div v-if="!overview && !rhythmic" class="note-gates" aria-hidden="true">
+            <span v-for="{ step, end } in visibleRowGates[index]" :key="step" class="note-gate" :data-step="step"
+              :style="{ left: step * stepWidth + 'px', width: (end - step) * stepWidth + 'px' }" />
           </div>
         </div>
       </div>
@@ -408,6 +443,7 @@ button:focus-visible, .sequence-grid-scroll:focus-visible {
 }
 
 .grid-row {
+  position: relative;
   display: flex;
   height: var(--row-height);
 }
@@ -485,13 +521,26 @@ button:focus-visible, .sequence-grid-scroll:focus-visible {
   border-radius: 2px;
 }
 
-.note-cell[aria-pressed="true"] span {
+.note-gates {
+  position: absolute;
+  inset: 0 0 0 var(--lane-width);
+  overflow: clip;
+  pointer-events: none;
+}
+
+.note-gate {
+  position: absolute;
+  top: 3px;
+  bottom: 4px;
+  min-width: 1px;
+  border-radius: 2px;
   background: var(--indicator-teal);
-  box-shadow: inset 0 1px #ffffff35;
+  box-shadow: inset 1px 1px #ffffff35;
 }
 
 .note-cell.drum[aria-pressed="true"] span {
   background: var(--indicator-orange);
+  box-shadow: inset 0 1px #ffffff35;
 }
 
 .overview-plot {

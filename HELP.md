@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.8**.
+User guide for **2026.12.9**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 
@@ -372,6 +372,7 @@ Choose a Forte pitch-class set in the inspector. Its ordered pitches repeat acro
 - Negative melodic values and values above the safe integer range cannot be edited in the grid; use the text field for supported signed sequences. Keep melodic magnitudes within 9,007,199,254,740,991 for exact integer representation. Drum masks use BigInt instead.
 - For developed tracks, Editing pattern selects the base sequence or a captured phrase. Capturing phrases does not by itself replace the base sequence; sections select which phrases play.
 - Zero is an empty attack step. Gate lengths normally extend toward the next nonempty step, subject to Note Length and articulation. Use a shorter gate to create audible silence.
+- The piano roll shows each note’s gate length from Track Note Length and Fixed Note Length in Playback. A gate can extend beyond the last editable step.
 
 **Related:** [Tutorial: first melody](#help-tutorial-melody) · [Track timing, level & glide](#help-playback) · [Drum lanes & velocity masks](#help-drums) · [Phrases, sections & conditions](#help-phrases)
 

@@ -1,6 +1,6 @@
 import type { PresetTrackData } from '../presets.js';
 import type { DrumVoiceId } from './rhythmTrack.js';
-import { getStepDurations } from '../audio/stepDurations.js';
+import { getNoteDurationSteps, getStepDurations } from '../audio/stepDurations.js';
 import { applyTrackPhase } from '../audio/trackPhase.js';
 import { quantizeNormalizedTime, resolveTimeWarpFunction, warpNormalizedTime } from '../audio/timeWarp.js';
 import { gateEventByActivation } from '../trackActivation.js';
@@ -42,7 +42,7 @@ export function buildLegacyTrackEvents(
     return [];
   }
   const events: ScheduledEvent[] = [];
-  const stepDurations = getStepDurations(entry.actualNotes);
+  const stepDurations = getStepDurations(entry.actualNotes, notes => notes.length > 0);
   let order = 0;
 
   for (let repeat = 0; repeat < entry.track.repeats; repeat += 1) {
@@ -56,8 +56,7 @@ export function buildLegacyTrackEvents(
         continue;
       }
 
-      const durSteps = stepDurations[i];
-      const baseDuration = ((durSteps * entry.track.lengthFactor) / 100.0 + entry.track.lengthOffset) * entry.quant;
+      const baseDuration = getNoteDurationSteps(stepDurations[i], entry.track.lengthFactor, entry.track.lengthOffset) * entry.quant;
       if (!Number.isFinite(baseDuration)) {
         continue;
       }

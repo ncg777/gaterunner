@@ -14,7 +14,7 @@ test('precomputed durations preserve circular next-note timing for every short p
         }
         return 1;
       });
-      assert.deepEqual(getStepDurations(notes), expected, `length=${length}, mask=${mask}`);
+      assert.deepEqual(getStepDurations(notes, step => step.length > 0), expected, `length=${length}, mask=${mask}`);
     }
   }
 });
