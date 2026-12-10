@@ -48,6 +48,9 @@ It is useful for:
   and share a working draft through its URL.
 - **Installable web app:** use the hosted PWA or run the Vue application locally.
 
+Version **2026.12.10** adds Overview, Split and Editor modes, a resizable
+desktop split, and an Inspector toggle beside the transport.
+
 Version **2026.12.9** shows calculated note lengths in the piano roll using
 **Track Note Length** and **Fixed Note Length**.
 

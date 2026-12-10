@@ -164,11 +164,16 @@ export const helpTopics: HelpTopic[] = [
       { title: 'Workspace map', table: { headings: ['Area', 'What it does'], rows: [
         ['Project bar', 'Browse the preset library; rename, save, import and export projects. Unsaved changes refers to the current draft.'],
         ['Transport', 'Play/Stop, Return to start, tempo (1–499 BPM), song-loop duration, Audio / MIDI and Export. Use Play/Stop to cancel playback preparation. Live tempo changes preserve your place in the loop. Stop rendered Development playback before changing tempo. Return to start restarts only if already playing.'],
-        ['Inspector', 'Global Forte set and A4 tuning, selected-track gain/velocity, shortcuts to devices and master output. Hide it to make more room.'],
+        ['Inspector', 'Global Forte set and A4 tuning, selected-track gain/velocity, shortcuts to devices and master output. The Inspector button beside the transport shows or hides this panel in every layout.'],
         ['Arrangement', 'Select a track, inspect its scheduled notes, zoom the timeline, and add melodic or rhythmic tracks. Double-click a pattern to edit it.'],
         ['Mixer', 'Track and master faders, mute/solo and instrument access. Track gain affects internal audio; velocity affects note dynamics and MIDI.'],
-        ['Editor dock', 'Track editor, Phrases, Articulation, Automation, Routing, Samples and Render. Collapse it when you need more arrangement space.'],
+        ['Editor dock', 'Track editor, Phrases, Articulation, Automation, Routing, Samples and Render. Use Maximize editor for more room and Restore layout to return.'],
       ] } },
+      { title: 'Workspace layouts', bullets: [
+        'Overview gives Arrangement or Mixer the workspace. Select tracks to browse them, or open a pattern or instrument to jump to Editor.',
+        'Split shows Arrangement or Mixer above the editor. Drag the divider or focus it and press the Up and Down arrow keys to resize the panes. Home and End go to the minimum and maximum overview sizes.',
+        'Editor gives the selected track workspace to itself and initially hides the inspector. Use Inspector to show it, or Restore layout to go back to your prior layout. Phones use Overview and Editor.',
+      ] },
       { title: 'Tracks and playback', bullets: [
         'Drag track rows to reorder. The track ⋮ menu also offers duplicate, delete and move up/down, including on touch screens. Reordering changes the bit positions in Track Activation (B).',
         'Each track has its own pattern timing. The longest track defines the song loop; shorter tracks become silent after their repeats until the song restarts.',
@@ -621,7 +626,7 @@ export const helpTopics: HelpTopic[] = [
         ['Curve arrow keys', 'Move a focused automation point in beat/value. Shift multiplies numeric movement by ten.'], ['Curve Delete / Backspace', 'Remove the focused point.'], ['Escape during graph drag', 'Cancel the drag and restore the previous curve.'],
         ['Double-click pattern', 'Open that track/pattern in Sequence.'], ['Track drag / ⋮', 'Reorder tracks with a mouse or move up/down using the touch-friendly menu.'],
       ] } },
-      { title: 'Compact navigation', paragraphs: ['Use the inspector device shortcuts to jump to a track panel. Collapse the inspector or editor for more timeline space. Help’s table of contents and search open topics directly; within a topic, section links jump to the relevant heading. Back restores the prior topic and reading position. Related links connect tutorials to the full reference.'] },
+      { title: 'Compact navigation', paragraphs: ['Use the Inspector button beside the transport to show or hide the inspector. Its device shortcuts jump directly to track panels. Choose Overview for more timeline space. Help’s table of contents and search open topics directly. Section links jump to the relevant heading. Back restores the prior topic and reading position. Related links connect tutorials to the full reference.'] },
     ], related: ['welcome', 'workspace', 'automation'],
   },
   {

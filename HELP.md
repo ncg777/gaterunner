@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.9**.
+User guide for **2026.12.10**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 
@@ -289,10 +289,16 @@ Move between the arrangement, mixer, inspector and track editors.
 | --- | --- |
 | Project bar | Browse the preset library; rename, save, import and export projects. Unsaved changes refers to the current draft. |
 | Transport | Play/Stop, Return to start, tempo (1–499 BPM), song-loop duration, Audio / MIDI and Export. Use Play/Stop to cancel playback preparation. Live tempo changes preserve your place in the loop. Stop rendered Development playback before changing tempo. Return to start restarts only if already playing. |
-| Inspector | Global Forte set and A4 tuning, selected-track gain/velocity, shortcuts to devices and master output. Hide it to make more room. |
+| Inspector | Global Forte set and A4 tuning, selected-track gain/velocity, shortcuts to devices and master output. The Inspector button beside the transport shows or hides this panel in every layout. |
 | Arrangement | Select a track, inspect its scheduled notes, zoom the timeline, and add melodic or rhythmic tracks. Double-click a pattern to edit it. |
 | Mixer | Track and master faders, mute/solo and instrument access. Track gain affects internal audio; velocity affects note dynamics and MIDI. |
-| Editor dock | Track editor, Phrases, Articulation, Automation, Routing, Samples and Render. Collapse it when you need more arrangement space. |
+| Editor dock | Track editor, Phrases, Articulation, Automation, Routing, Samples and Render. Use Maximize editor for more room and Restore layout to return. |
+
+### Workspace layouts
+
+- Overview gives Arrangement or Mixer the workspace. Select tracks to browse them, or open a pattern or instrument to jump to Editor.
+- Split shows Arrangement or Mixer above the editor. Drag the divider or focus it and press the Up and Down arrow keys to resize the panes. Home and End go to the minimum and maximum overview sizes.
+- Editor gives the selected track workspace to itself and initially hides the inspector. Use Inspector to show it, or Restore layout to go back to your prior layout. Phones use Overview and Editor.
 
 ### Tracks and playback
 
@@ -1427,7 +1433,7 @@ Reach help, edit curves and operate transport with fewer clicks.
 
 ### Compact navigation
 
-Use the inspector device shortcuts to jump to a track panel. Collapse the inspector or editor for more timeline space. Help’s table of contents and search open topics directly; within a topic, section links jump to the relevant heading. Back restores the prior topic and reading position. Related links connect tutorials to the full reference.
+Use the Inspector button beside the transport to show or hide the inspector. Its device shortcuts jump directly to track panels. Choose Overview for more timeline space. Help’s table of contents and search open topics directly. Section links jump to the relevant heading. Back restores the prior topic and reading position. Related links connect tutorials to the full reference.
 
 **Related:** [Help & tutorials](#help-welcome) · [Workspace & transport](#help-workspace) · [Automation & graph editing](#help-automation)
 
