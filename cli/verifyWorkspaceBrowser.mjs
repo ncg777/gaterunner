@@ -50,6 +50,64 @@ try {
     await delay(250);
   }
   console.log('Workspace mounted; checking editing, mixer, navigation, and playback.');
+  const workspaceMode = () => evaluate(`document.querySelector('.workspace-modes [aria-pressed="true"]').textContent`);
+  const selectWorkspaceMode = async mode => {
+    await evaluate(`[...document.querySelectorAll('.workspace-modes button')].find(el => el.textContent === ${JSON.stringify(mode)}).click()`);
+    await delay(100);
+  };
+  const panelSize = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height`);
+  const toggleInspector = async () => {
+    await evaluate(`document.querySelector('[aria-controls="workspace-inspector"]').click()`);
+    await delay(100);
+  };
+  assert.equal(await workspaceMode(), 'Split');
+  const initialOverviewHeight = await panelSize('.arrangement-panel');
+  const divider = await evaluate(`(() => {
+    const r = document.querySelector('.workspace-divider').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...divider, button: 'left', buttons: 1, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: divider.x, y: divider.y + 65, button: 'left', buttons: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: divider.x, y: divider.y + 65, button: 'left', buttons: 0, clickCount: 1 });
+  await delay(100);
+  assert.ok(await panelSize('.arrangement-panel') > initialOverviewHeight + 50, 'Dragging the divider resizes Overview');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  await delay(100);
+  const splitHeight = await panelSize('.arrangement-panel');
+  const splitEditorHeight = await panelSize('.detail-dock');
+  assert.ok(splitHeight < initialOverviewHeight + 60, 'Arrow Up resizes the focused divider');
+  await toggleInspector();
+  assert.equal(await panelSize('#workspace-inspector'), 0);
+  await toggleInspector();
+  assert.ok(await panelSize('#workspace-inspector') > 0);
+  await evaluate(`document.querySelector('[aria-label="Maximize editor"]').click()`); await delay(100);
+  assert.equal(await workspaceMode(), 'Editor');
+  assert.equal(await panelSize('.arrangement-panel'), 0);
+  assert.equal(await panelSize('#workspace-inspector'), 0);
+  assert.ok(await panelSize('.detail-dock') > splitEditorHeight);
+  await toggleInspector();
+  assert.ok(await panelSize('#workspace-inspector') > 0, 'Inspector can open while Editor is maximized');
+  await evaluate(`document.querySelector('[aria-label="Restore layout"]').click()`); await delay(100);
+  assert.equal(await workspaceMode(), 'Split');
+  assert.equal(await panelSize('.arrangement-panel'), splitHeight, 'Restore remembers the split size');
+  await selectWorkspaceMode('Overview');
+  assert.equal(await panelSize('.detail-dock'), 0);
+  assert.ok(await panelSize('.arrangement-panel') > splitHeight);
+  await evaluate(`(() => {
+    const app = document.querySelector('#app').__vue_app__._instance.proxy;
+    app.handleTrackSelection(app.tracks[0].id);
+  })()`);
+  assert.equal(await workspaceMode(), 'Overview', 'Selecting a track leaves Overview open');
+  await evaluate(`(() => {
+    const app = document.querySelector('#app').__vue_app__._instance.proxy;
+    app.editTrackPattern(app.tracks[0].id, '');
+  })()`); await delay(100);
+  assert.equal(await workspaceMode(), 'Editor', 'Editing a pattern opens Editor from Overview');
+  await evaluate(`document.querySelector('[aria-label="Restore layout"]').click()`); await delay(100);
+  assert.equal(await workspaceMode(), 'Overview');
+  await selectWorkspaceMode('Split');
+  await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.splitOverride = null`);
   // Check native wheel input and the last control, rather than just page dimensions.
   // A clipped wrapper can fit the viewport while silently hiding most of the editor.
   const scrollingChecks = [];
@@ -258,13 +316,19 @@ try {
     const verticalScroll = grid().scrollTop;
     button('Zoom in in time').click(); await tick();
     const zoomAnchors = Math.abs(center() - beforeZoom) < 1 && grid().scrollTop === verticalScroll;
+    const savedViewport = { height: grid().clientHeight, left: grid().scrollLeft, top: grid().scrollTop, width: width() };
+    app.setWorkspaceMode('editor'); await tick();
+    const editorGrowsRoll = grid().clientHeight > savedViewport.height && width() === savedViewport.width;
+    app.setWorkspaceMode('overview'); await tick();
+    app.setWorkspaceMode('split'); await tick();
+    const layoutRestoresRoll = grid().scrollLeft === savedViewport.left && grid().scrollTop === savedViewport.top && width() === savedViewport.width;
     grid().scrollLeft = grid().scrollWidth; grid().scrollTop = 0; await tick();
     const reachesEnds = !!cell(96, 52) && grid().scrollLeft === grid().scrollWidth - grid().clientWidth;
     set('1 0 0'); await tick();
     const clampsShortenedPattern = grid().scrollLeft === 0 && !!cell(2, 52);
-    app.detailOpen = false; await tick();
+    app.setWorkspaceMode('overview'); await tick();
     set(pattern(1024)); await tick();
-    app.detailOpen = true; await tick();
+    app.setWorkspaceMode('split'); await tick();
     button('Reset time zoom to 100%').click(); await tick();
     const cells1024 = grid().querySelectorAll('.note-cell').length;
     set(pattern(4096)); await tick();
@@ -273,6 +337,8 @@ try {
     await tick();
     grid().scrollLeft = width() * 487; await tick();
     button('Zoom in in time').click(); await tick();
+    app.setWorkspaceMode('editor'); await tick();
+    app.setWorkspaceMode('split'); await tick();
     const playbackAndPan = app.isRunning && input() === pattern(4096);
     app.stopSequencer(); await tick();
     action('Fit sequence').click(); await tick();
@@ -306,6 +372,7 @@ try {
     const last = cell(96, 0);
     last.focus({ preventScroll: true });
     return { chordGatesMatch, wrapsBaseLengthAndShowsTail, gatesLeaveCellsClickable, opensAtLowRow, pinnedLabels,
+      editorGrowsRoll, layoutRestoresRoll,
       offscreenGateStaysVisible, distantEdit, zoomAnchors, reachesEnds, clampsShortenedPattern,
       playbackAndPan, overviewShowsEndpoints, overviewShowsGateAcrossRests, overviewReturnsToEdit,
       focusSurvivesScroll, keyboardResumes, fallback, extendsEmptyPattern, cells1024, cells4096 };
@@ -378,9 +445,13 @@ try {
   };
   for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [844, 390]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
-    await evaluate(`(() => { const app = document.querySelector('#app').__vue_app__._instance.proxy; app.mainView = 'arrangement'; app.openEditor('sequence'); window.scrollTo(0, 0); })()`); await delay(250);
+    await delay(150);
+    await selectWorkspaceMode('Overview');
+    await evaluate(`(() => { const app = document.querySelector('#app').__vue_app__._instance.proxy; app.mainView = 'arrangement'; window.scrollTo(0, 0); })()`); await delay(250);
+    assert.equal(await workspaceMode(), 'Overview');
+    assert.equal(await evaluate(`document.querySelector('.workspace-modes').textContent.includes('Split')`), false);
     const controlsFit = await evaluate(`(() => {
-      const selectors = ['.transport-controls', '.tempo-display', '.output-button', '.track-timeline-controls', '.track-note-preview'];
+      const selectors = ['.transport-controls', '.tempo-display', '.workspace-modes button', '.transport-actions button', '.track-timeline-controls', '.track-note-preview'];
       return selectors.every(selector => [...document.querySelectorAll(selector)].every(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; }));
     })()`);
     assert.ok(controlsFit, `Transport and track controls must fit at ${width}×${height}`);
@@ -390,6 +461,12 @@ try {
       await tap(`[...document.querySelectorAll('.v-overlay--active .v-list-item')].find(el => el.textContent.includes('Move track down'))`);
       assert.equal(await evaluate(`document.querySelector('#app').__vue_app__._instance.proxy.tracks[1].id`), firstId, 'Touch menu reorders tracks');
       await evaluate(`(() => { const app = document.querySelector('#app').__vue_app__._instance.proxy; app.reorderTracks(app.tracks[1].id, app.tracks[0].id); })()`);
+      await tap(`[...document.querySelectorAll('.workspace-modes button')].find(el => el.textContent === 'Editor')`);
+      assert.equal(await workspaceMode(), 'Editor', 'Editor remains available in the sticky workspace switcher');
+      await tap(`document.querySelector('[aria-controls="workspace-inspector"]')`);
+      assert.ok(await panelSize('#workspace-inspector') > 0, 'Touch reopens the inspector');
+      await tap(`document.querySelector('[aria-controls="workspace-inspector"]')`);
+      assert.equal(await panelSize('#workspace-inspector'), 0);
       // Restore the left edge after the previous viewport's horizontal swipe;
       // scrollIntoView alone can put the first cell underneath sticky note labels.
       await evaluate(`document.querySelector('.sequence-grid-scroll').scrollLeft = 0`);

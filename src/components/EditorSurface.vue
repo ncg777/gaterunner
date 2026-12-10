@@ -35,7 +35,7 @@
             variant="outlined"
             @update:modelValue="handleSequenceChange(String($event ?? ''))"
           />
-          <SequenceGrid :track="sequenceTrack" :scale="scale" :pattern-id="sequencePatternId" @change="handleSequenceChange" />
+          <SequenceGrid :track="sequenceTrack" :scale="scale" :pattern-id="sequencePatternId" :workspace-mode="workspaceMode" @change="handleSequenceChange" />
           <RhythmTrackControls
             v-if="draftTrack.trackKind === 'rhythmic'"
             :track="sequenceTrack"
@@ -909,6 +909,7 @@ export default defineComponent({
   props: {
     scale: { type: Array as PropType<number[]>, default: () => [] },
     sourceOnly: { type: Boolean, default: false },
+    workspaceMode: { type: String, default: 'split' },
     assets: {
       type: Array as PropType<import('../domain/development').SampleAsset[]>,
       default: () => [],

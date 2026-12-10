@@ -34,7 +34,7 @@
           @click="openHelp()"
         />
       </header>
-      <div class="transport-bar" aria-label="Transport">
+      <div ref="transportBar" class="transport-bar" aria-label="Transport">
         <div class="transport-controls">
           <v-btn
             icon="mdi-skip-backward"
@@ -82,92 +82,102 @@
             <strong>{{ loopDurationSeconds.toFixed(2) }} s</strong>
           </span>
         </div>
+        <div ref="workspaceModes" class="view-switcher workspace-modes" role="group" aria-label="Workspace layout">
+          <button :aria-pressed="activeWorkspaceMode === 'overview'" @click="setWorkspaceMode('overview')">Overview</button>
+          <button v-if="!compactWorkspace" :aria-pressed="activeWorkspaceMode === 'split'" @click="setWorkspaceMode('split')">Split</button>
+          <button :aria-pressed="activeWorkspaceMode === 'editor'" @click="setWorkspaceMode('editor')">Editor</button>
+        </div>
         <div class="transport-spacer" />
         <span class="audio-status">
           <span :class="{ active: isRunning }" />
           {{ useMidiOutput ? 'MIDI output' : 'Internal audio' }}
         </span>
-        <v-menu v-model="transportMenuOpen" location="bottom end" :close-on-content-click="false">
-          <template #activator="{ props }">
-            <v-btn
-              v-bind="props"
-              variant="text"
-              size="small"
-              prepend-icon="mdi-tune-variant"
-              class="output-button"
-            >Audio / MIDI</v-btn>
-          </template>
-          <v-list density="compact" class="transport-action-menu">
-            <v-list-item title="Audio / MIDI help" prepend-icon="mdi-help-circle-outline" @click="transportMenuOpen = false; openHelp(useMidiOutput ? 'midi' : 'audio')" />
-            <v-list-item
-              v-if="!useMidiOutput"
-              title="Live audio buffering"
-              prepend-icon="mdi-tune"
-              @click="showLiveAudio = true; transportMenuOpen = false"
-            />
-            <v-list-item :ripple="false">
-              <v-switch
-                v-model="useMidiOutput"
-                label="MIDI Output"
-                hide-details
-                density="compact"
-                inset
-                @update:modelValue="updateMidiMode"
+        <div class="transport-actions">
+          <v-btn
+            prepend-icon="mdi-dock-left"
+            :variant="inspectorVisible ? 'tonal' : 'text'"
+            size="small"
+            :title="inspectorVisible ? 'Hide inspector' : 'Show inspector'"
+            :aria-expanded="inspectorVisible"
+            aria-controls="workspace-inspector"
+            @click="toggleInspector"
+          >Inspector</v-btn>
+          <v-menu v-model="transportMenuOpen" location="bottom end" :close-on-content-click="false">
+            <template #activator="{ props }">
+              <v-btn
+                v-bind="props"
+                variant="text"
+                size="small"
+                prepend-icon="mdi-tune-variant"
+              >Audio / MIDI</v-btn>
+            </template>
+            <v-list density="compact" class="transport-action-menu">
+              <v-list-item title="Audio / MIDI help" prepend-icon="mdi-help-circle-outline" @click="transportMenuOpen = false; openHelp(useMidiOutput ? 'midi' : 'audio')" />
+              <v-list-item
+                v-if="!useMidiOutput"
+                title="Live audio buffering"
+                prepend-icon="mdi-tune"
+                @click="showLiveAudio = true; transportMenuOpen = false"
               />
-            </v-list-item>
-            <v-list-item v-if="useMidiOutput" :ripple="false">
-              <v-select
-                v-model="selectedMidiDevice"
-                :items="midiDevices"
-                label="MIDI Device"
-                hide-details
-                density="compact"
-                variant="outlined"
-                @update:modelValue="updateMidiDevice"
+              <v-list-item :ripple="false">
+                <v-switch
+                  v-model="useMidiOutput"
+                  label="MIDI Output"
+                  hide-details
+                  density="compact"
+                  inset
+                  @update:modelValue="updateMidiMode"
+                />
+              </v-list-item>
+              <v-list-item v-if="useMidiOutput" :ripple="false">
+                <v-select
+                  v-model="selectedMidiDevice"
+                  :items="midiDevices"
+                  label="MIDI Device"
+                  hide-details
+                  density="compact"
+                  variant="outlined"
+                  @update:modelValue="updateMidiDevice"
+                />
+              </v-list-item>
+            </v-list>
+          </v-menu>
+          <v-menu location="bottom end">
+            <template #activator="{ props }">
+              <v-btn
+                v-bind="props"
+                variant="tonal"
+                color="primary"
+                size="small"
+                prepend-icon="mdi-export-variant"
+                append-icon="mdi-chevron-down"
+              >Export</v-btn>
+            </template>
+            <v-list density="compact">
+              <v-list-item
+                title="Download MIDI"
+                prepend-icon="mdi-music-note"
+                :disabled="isExporting"
+                @click="downloadMIDI"
               />
-            </v-list-item>
-          </v-list>
-        </v-menu>
-        <v-menu location="bottom end">
-          <template #activator="{ props }">
-            <v-btn
-              v-bind="props"
-              variant="tonal"
-              color="primary"
-              size="small"
-              prepend-icon="mdi-export-variant"
-              append-icon="mdi-chevron-down"
-            >Export</v-btn>
-          </template>
-          <v-list density="compact">
-            <v-list-item
-              title="Download MIDI"
-              prepend-icon="mdi-music-note"
-              :disabled="isExporting"
-              @click="downloadMIDI"
-            />
-            <v-list-item
-              :title="isExporting ? 'Rendering WAV…' : 'Download WAV'"
-              prepend-icon="mdi-waveform"
-              :disabled="isExporting"
-              @click="downloadWAV"
-            />
-            <v-list-item
-              title="Stems, excerpts & portable project"
-              prepend-icon="mdi-package-variant-closed"
-              @click="openDock('render')"
-            />
-          </v-list>
-        </v-menu>
+              <v-list-item
+                :title="isExporting ? 'Rendering WAV…' : 'Download WAV'"
+                prepend-icon="mdi-waveform"
+                :disabled="isExporting"
+                @click="downloadWAV"
+              />
+              <v-list-item
+                title="Stems, excerpts & portable project"
+                prepend-icon="mdi-package-variant-closed"
+                @click="openDock('render')"
+              />
+            </v-list>
+          </v-menu>
+        </div>
       </div>
-      <div class="workspace-layout" :class="{ 'inspector-hidden': !inspectorOpen }">
-        <aside v-show="inspectorOpen" class="inspector" aria-label="Project and track inspector">
-          <div class="panel-heading">
-            <span>INSPECTOR</span>
-            <button title="Hide inspector" aria-label="Hide inspector" @click="inspectorOpen = false">
-              <v-icon size="16">mdi-dock-left</v-icon>
-            </button>
-          </div>
+      <div ref="workspaceLayout" class="workspace-layout" :class="{ 'inspector-hidden': !inspectorVisible, 'layout-split': activeWorkspaceMode === 'split' }">
+        <aside v-show="inspectorVisible" ref="inspectorPanel" id="workspace-inspector" class="inspector" aria-label="Project and track inspector">
+          <div class="panel-heading">INSPECTOR</div>
           <div class="inspector-section">
             <span class="eyebrow">PROJECT / HARMONY</span>
             <v-autocomplete
@@ -273,9 +283,10 @@
         </aside>
         <div
           class="studio-workspace"
-          :class="{ 'mixer-view': mainView === 'mixer', 'detail-collapsed': !detailOpen }"
+          :class="`workspace-${activeWorkspaceMode}`"
+          :style="{ '--overview-share': `${splitPercentage}fr`, '--editor-share': `${100 - splitPercentage}fr` }"
         >
-          <section class="arrangement-panel" aria-label="Arrangement workspace">
+          <section v-show="activeWorkspaceMode !== 'editor'" ref="overviewPanel" id="workspace-overview" class="arrangement-panel" aria-label="Arrangement workspace">
             <div class="workspace-toolbar">
               <div class="view-switcher" role="group" aria-label="Main view">
                 <button :class="{ active: mainView === 'arrangement' }" @click="mainView = 'arrangement'">
@@ -289,15 +300,6 @@
               </div>
               <span class="workspace-summary">{{ tracks.length }}{{ tracks.length === 1 ? 'track' : 'tracks' }}</span>
               <div class="toolbar-spacer" />
-              <button
-                v-if="!inspectorOpen"
-                class="toolbar-action"
-                title="Show inspector"
-                aria-label="Show inspector"
-                @click="inspectorOpen = true"
-              >
-                <v-icon size="18">mdi-dock-left</v-icon>
-              </button>
               <label v-if="mainView === 'arrangement'" class="zoom-control">
                 <v-icon size="15">mdi-magnify</v-icon>
                 <input
@@ -374,11 +376,23 @@
               <span>Loop · {{ loopDurationSeconds.toFixed(2) }} s</span>
             </div>
           </section>
-          <section
-            class="detail-dock"
-            :class="{ collapsed: !detailOpen }"
-            aria-label="Selected track editor"
-          >
+          <div
+            v-if="activeWorkspaceMode === 'split'"
+            class="workspace-divider"
+            role="separator"
+            tabindex="0"
+            aria-label="Overview pane size"
+            aria-orientation="horizontal"
+            aria-controls="workspace-overview"
+            aria-valuemin="30"
+            aria-valuemax="70"
+            :aria-valuenow="splitPercentage"
+            :aria-valuetext="`${splitPercentage}% overview`"
+            @pointerdown="startSplitDrag"
+            @pointermove="moveSplitDrag"
+            @keydown="resizeSplitWithKey"
+          />
+          <section v-show="activeWorkspaceMode !== 'overview'" ref="editorPanel" class="detail-dock" aria-label="Selected track editor">
             <div class="dock-heading">
               <span class="dock-track">
                 <v-icon size="16">mdi-pencil-box-outline</v-icon>
@@ -395,16 +409,26 @@
               </nav>
               <button class="context-help dock-help" aria-label="Help for current editor" title="Help for current editor (F1)" @click="openContextHelp"><v-icon size="16">mdi-help-circle-outline</v-icon><span>Help</span></button>
               <button
+                v-if="activeWorkspaceMode === 'split'"
+                type="button"
                 class="dock-toggle"
-                :title="detailOpen ? 'Collapse editor' : 'Expand editor'"
-                :aria-label="detailOpen ? 'Collapse editor' : 'Expand editor'"
-                :aria-expanded="detailOpen"
-                @click="detailOpen = !detailOpen"
+                title="Hide editor"
+                aria-label="Hide editor"
+                @click="setWorkspaceMode('overview')"
               >
-                <v-icon size="18">{{ detailOpen ? 'mdi-chevron-down' : 'mdi-chevron-up' }}</v-icon>
+                <v-icon size="18">mdi-chevron-down</v-icon>
+              </button>
+              <button
+                type="button"
+                class="dock-toggle"
+                :title="activeWorkspaceMode === 'editor' ? 'Restore layout' : 'Maximize editor'"
+                :aria-label="activeWorkspaceMode === 'editor' ? 'Restore layout' : 'Maximize editor'"
+                @click="setWorkspaceMode(activeWorkspaceMode === 'editor' ? previousWorkspaceMode : 'editor')"
+              >
+                <v-icon size="18">{{ activeWorkspaceMode === 'editor' ? 'mdi-arrow-collapse' : 'mdi-arrow-expand' }}</v-icon>
               </button>
             </div>
-            <div v-show="detailOpen" class="dock-body" role="region" aria-label="Editor controls" tabindex="0">
+            <div class="dock-body" role="region" aria-label="Editor controls" tabindex="0">
               <EditorSurface
                 ref="trackEditor"
                 v-show="dockView === 'editor'"
@@ -414,6 +438,7 @@
                 :assets="studio?.assets ?? []"
                 :bpm="bpm"
                 :midi-output="useMidiOutput"
+                :workspace-mode="activeWorkspaceMode"
                 @track-change="handleTrackDraftChange"
                 @reverb-change="handleReverbDraftChange"
               />
@@ -500,6 +525,10 @@
 <script lang="ts">
 import pkg from '../package.json';
 const appVersion = pkg.version;
+type WorkspaceMode = 'overview' | 'split' | 'editor';
+const compactWorkspaceQuery = '(max-width: 900px)';
+const minOverviewShare = 30;
+const maxOverviewShare = 70;
 import { defineComponent, markRaw, type PropType } from 'vue';
 import EditableSlider from './components/EditableSlider.vue';
 import EditorSurface from './components/EditorSurface.vue';
@@ -747,6 +776,7 @@ export default defineComponent({
   },
   data() {
     const initialState = buildInitialState(this.initialLibrary);
+    const workspaceMedia = window.matchMedia(compactWorkspaceQuery);
     return {
       showLiveAudio: false,
       liveBuffering: readLiveBuffering() as LiveBuffering,
@@ -818,8 +848,14 @@ export default defineComponent({
       exportStatus: '',
       wavExportController: null as AbortController | null,
       transportMenuOpen: false,
-      inspectorOpen: true,
-      detailOpen: true,
+      workspaceMedia,
+      compactWorkspace: workspaceMedia.matches,
+      inspectorOpen: !workspaceMedia.matches,
+      editorInspectorOpen: false,
+      workspaceMode: 'split' as WorkspaceMode,
+      previousWorkspaceMode: 'split' as Exclude<WorkspaceMode, 'editor'>,
+      splitOverride: null as number | null,
+      splitDragOffset: 0,
       mainView: 'arrangement',
       dockView: 'editor',
       timelineZoom: 1,
@@ -856,6 +892,15 @@ export default defineComponent({
     },
   },
   computed: {
+    activeWorkspaceMode(): WorkspaceMode {
+      return this.compactWorkspace && this.workspaceMode === 'split' ? 'overview' : this.workspaceMode;
+    },
+    inspectorVisible(): boolean {
+      return this.activeWorkspaceMode === 'editor' ? this.editorInspectorOpen : this.inspectorOpen;
+    },
+    splitPercentage(): number {
+      return this.splitOverride ?? (this.mainView === 'mixer' ? 52 : 44);
+    },
     transportPosition(): string {
       const milliseconds = Math.max(0, Math.floor(this.playbackSeconds * 1000));
       const minutes = String(Math.floor(milliseconds / 60000)).padStart(2, '0');
@@ -978,6 +1023,71 @@ export default defineComponent({
     },
   },
   methods: {
+    updateWorkspaceSize(event: MediaQueryListEvent) {
+      this.compactWorkspace = event.matches;
+    },
+    setWorkspaceMode(mode: WorkspaceMode) {
+      if (mode === this.workspaceMode) return;
+      if (mode === 'editor' && this.workspaceMode !== 'editor') {
+        this.previousWorkspaceMode = this.workspaceMode;
+        this.editorInspectorOpen = false;
+      }
+      const active = document.activeElement;
+      const panels = [this.$refs.overviewPanel, this.$refs.editorPanel, this.$refs.inspectorPanel];
+      const focusedPanel = panels.find(panel => (panel as HTMLElement)?.contains(active)) as HTMLElement | undefined;
+      this.workspaceMode = mode;
+      this.$nextTick(() => {
+        if (focusedPanel && !focusedPanel.getClientRects().length) {
+          (this.$refs.workspaceModes as HTMLElement)?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        }
+        if (this.compactWorkspace) this.revealWorkspacePanel(this.$refs.workspaceLayout as HTMLElement);
+      });
+    },
+    toggleInspector() {
+      if (this.activeWorkspaceMode === 'editor') this.editorInspectorOpen = !this.editorInspectorOpen;
+      else this.inspectorOpen = !this.inspectorOpen;
+      if (this.compactWorkspace) {
+        this.$nextTick(() => {
+          const panel = this.inspectorVisible ? this.$refs.inspectorPanel : this.$refs.workspaceLayout;
+          this.revealWorkspacePanel(panel as HTMLElement);
+        });
+      }
+    },
+    revealWorkspacePanel(panel: HTMLElement) {
+      const transport = this.$refs.transportBar as HTMLElement;
+      const top = panel.getBoundingClientRect().top;
+      if (top < transport.offsetHeight || top >= window.innerHeight) {
+        window.scrollBy(0, top - transport.offsetHeight);
+      }
+    },
+    setSplitPercentage(percentage: number) {
+      this.splitOverride = Math.max(minOverviewShare, Math.min(maxOverviewShare, Math.round(percentage)));
+    },
+    startSplitDrag(event: PointerEvent) {
+      if (event.button !== 0 || !event.isPrimary) return;
+      const divider = event.currentTarget as HTMLElement;
+      this.splitDragOffset = event.clientY - divider.getBoundingClientRect().top;
+      divider.setPointerCapture(event.pointerId);
+      divider.focus({ preventScroll: true });
+    },
+    moveSplitDrag(event: PointerEvent) {
+      const divider = event.currentTarget as HTMLElement;
+      if (!divider.hasPointerCapture(event.pointerId)) return;
+      const overview = (this.$refs.overviewPanel as HTMLElement).getBoundingClientRect();
+      const editor = (this.$refs.editorPanel as HTMLElement).getBoundingClientRect();
+      this.setSplitPercentage((event.clientY - this.splitDragOffset - overview.top) / (overview.height + editor.height) * 100);
+    },
+    resizeSplitWithKey(event: KeyboardEvent) {
+      const sizes: Record<string, number> = {
+        ArrowUp: this.splitPercentage - 2,
+        ArrowDown: this.splitPercentage + 2,
+        Home: minOverviewShare,
+        End: maxOverviewShare,
+      };
+      if (!Object.hasOwn(sizes, event.key)) return;
+      event.preventDefault();
+      this.setSplitPercentage(sizes[event.key]);
+    },
     openHelp(topic: string | null = null) {
       this.helpTopic = topic;
       this.showHelp = true;
@@ -994,7 +1104,7 @@ export default defineComponent({
     },
     openDock(view: string) {
       this.dockView = view;
-      this.detailOpen = true;
+      if (this.activeWorkspaceMode === 'overview') this.setWorkspaceMode('editor');
     },
     openEditor(tab: string) {
       this.openDock('editor');
@@ -3652,6 +3762,7 @@ export default defineComponent({
   beforeUnmount() {
     this.wavExportController?.abort();
     window.removeEventListener('keydown', this.handleWorkspaceKey);
+    this.workspaceMedia.removeEventListener('change', this.updateWorkspaceSize);
     if (this.playbackTimer !== null) window.clearInterval(this.playbackTimer);
     if (this.audioContextResumeHandler) {
       document.removeEventListener('click', this.audioContextResumeHandler);
@@ -3675,6 +3786,7 @@ export default defineComponent({
     }
   },
   async mounted() {
+    this.workspaceMedia.addEventListener('change', this.updateWorkspaceSize);
     this.applyRealtimeSettings();
     if (this.useMidiOutput) {
       await this.initializeMidi();

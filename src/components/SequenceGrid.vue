@@ -5,7 +5,7 @@ import { getNoteDurationSteps, getStepDurations } from '../audio/stepDurations';
 import { drumVoiceLabel } from '../domain/rhythmTrack';
 import { editableSequence, toggleSequenceCell } from '../domain/sequenceEditor';
 
-const props = defineProps<{ track: PresetTrackData; scale?: number[]; patternId: string }>();
+const props = defineProps<{ track: PresetTrackData; scale?: number[]; patternId: string; workspaceMode: string }>();
 const emit = defineEmits<{ change: [sequence: string] }>();
 
 const gutter = 96;
@@ -83,6 +83,8 @@ let observer: ResizeObserver | undefined;
 let scrollFrame = 0;
 let resetPending = true;
 let pointerAnchor: number | undefined;
+const savedLayoutScroll = new Map<string, { left: number; top: number }>();
+let layoutScrollTarget: { left: number; top: number } | undefined;
 
 function label(row: number) {
   if (rhythmic.value) return drumVoiceLabel(props.track.drumLanes[row].voiceId);
@@ -106,7 +108,11 @@ function measure() {
     resetPending = false;
     el.scrollLeft = 0;
     el.scrollTop = el.scrollHeight;
+  } else if (layoutScrollTarget) {
+    el.scrollLeft = layoutScrollTarget.left;
+    el.scrollTop = layoutScrollTarget.top;
   }
+  layoutScrollTarget = undefined;
   viewportWidth.value = el.clientWidth;
   viewportHeight.value = el.clientHeight;
   const focused = document.activeElement;
@@ -149,9 +155,22 @@ watch(viewport, (el, previous) => {
 }, { flush: 'post' });
 watch([() => props.track.id, () => props.patternId], () => {
   cursor.value = undefined;
+  savedLayoutScroll.clear();
+  layoutScrollTarget = undefined;
   resetPending = true;
   queueMeasure();
 }, { flush: 'post' });
+watch(() => props.workspaceMode, (mode, previous) => {
+  // A larger viewport can clamp the scroll offsets. Save them before the layout changes.
+  if (previous !== 'overview' && viewportWidth.value && !resetPending) {
+    layoutScrollTarget = { left: scrollLeft.value, top: scrollTop.value };
+    savedLayoutScroll.set(previous, layoutScrollTarget);
+  }
+  if (mode !== 'overview') {
+    layoutScrollTarget = savedLayoutScroll.get(mode) ?? layoutScrollTarget;
+    queueMeasure();
+  }
+});
 watch([count, rowCount], queueMeasure, { flush: 'post' });
 onBeforeUnmount(() => {
   media.removeEventListener('change', updateMedia);
@@ -431,7 +450,7 @@ button:focus-visible, .sequence-grid-scroll:focus-visible {
 
 .sequence-grid-scroll {
   overflow: auto;
-  max-block-size: min(calc(8 * var(--row-height) + var(--ruler-height) + 16px), max(110px, 40dvh));
+  max-block-size: var(--sequence-grid-max-height, min(calc(8 * var(--row-height) + var(--ruler-height) + 16px), max(110px, 40dvh)));
   background: #15181c;
   touch-action: pan-x pan-y pinch-zoom;
   overflow-anchor: none;
