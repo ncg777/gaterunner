@@ -38,7 +38,7 @@ export type ModulationSource = ModulationEnvelope | ModulationLfo;
 export interface ModulationRoute { id: string; source: string; target: ModulationTarget; amount: number; enabled: boolean }
 export interface ModulationSettings { sources: ModulationSource[]; routes: ModulationRoute[] }
 export type ModulationValues = Record<ModulationTarget, number>;
-export const emptyModulationValues = (): ModulationValues => ({ pulseWidth: 0, fmIndex: 0, modalDamping: 0,
+export const emptyModulationValues = (): ModulationValues => ({ analogCutoff: 0, analogMix: 0, analogShape: 0, pulseWidth: 0, fmIndex: 0, modalDamping: 0,
   pluckBrightness: 0, grainPosition: 0, grainSize: 0, spectralTilt: 0, spectralContrast: 0,
   positionA: 0, positionB: 0, positionC: 0, targetA: 0, targetB: 0, targetC: 0, positionMorph: 0,
   spectralBalance: 0, harmonicCount: 0, mappingExponent: 0, pitch: 0, level: 0, pan: 0, cutoff: 0, resonance: 0, filterGain: 0 });

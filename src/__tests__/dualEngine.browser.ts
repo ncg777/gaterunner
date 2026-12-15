@@ -54,7 +54,7 @@ export async function runDualEngineChecks() {
   }
   check(spectralEnergy(am, 220) > spectralEnergy(rm, 220) * 100, 'AM retains the carrier while full RM removes it');
   const monoDry = await render('off', 'fm', true);
-  for (const mode of ['additive', 'partial-bank', 'resonant-noise', 'choir', 'modal', 'pulse', 'fm', 'pluck', 'granular']) {
+  for (const mode of ['additive', 'partial-bank', 'resonant-noise', 'choir', 'modal', 'pulse', 'fm', 'pluck', 'granular', 'virtual-analog']) {
     const pcm = await render('rm', mode, true, 0.75);
     check(pcm.every(Number.isFinite) && energy(pcm) > 1e-7, `${mode}: B must work with mono glide`);
     check(energy(Float32Array.from(pcm, (value, i) => value - monoDry[i] * 0.25)) > 1e-7, `${mode}: B must contribute to the combination`);

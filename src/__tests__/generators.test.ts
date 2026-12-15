@@ -54,7 +54,7 @@ test('generator settings survive cloning, JSON, share URLs and CLI conversion, a
 });
 
 test('new DSP produces finite audible reproducible output and meaningful control changes', () => {
-  const changes = { modal: { material: 'glass' }, pulse: { width: 0.2 }, fm: { index: 0 },
+  const changes = { 'virtual-analog': { cutoff: 180 }, modal: { material: 'glass' }, pulse: { width: 0.2 }, fm: { index: 0 },
     pluck: { position: 0.6, seed: 7 }, granular: { position: 0.8, pitchScatter: 12 } };
   for (const mode of GENERATOR_MODES) {
     const original = render(mode), changed = render(mode, changes[mode]);

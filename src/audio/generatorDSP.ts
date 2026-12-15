@@ -1,4 +1,5 @@
 import { type GeneratorEngines, type GeneratorMode, type GeneratorModulation } from './generatorSettings.js';
+import { VirtualAnalog } from './virtualAnalog.js';
 
 export interface GeneratorSample { hash: string; sampleRate: number; channels: readonly ArrayLike<number>[] }
 const TAU = 2 * Math.PI;
@@ -36,6 +37,7 @@ interface Grain { position: number; age: number; frames: number; rate: number; a
 /** Allocation-free sample loop shared by the AudioWorklet and native WAV renderer.
  * Each instance owns its phases, string history and bounded grain pool. */
 export class GeneratorDSP {
+  private analog?: VirtualAnalog;
   private phase = 0; private modPhase = 0; private randomState = 1;
   private modalPhases = new Float64Array(16);
   private modalLevels = new Float64Array(16);
@@ -55,9 +57,15 @@ export class GeneratorDSP {
   constructor(readonly mode: GeneratorMode, private settings: GeneratorEngines, readonly sampleRate: number,
     private asset?: GeneratorSample) {
     if (mode === 'granular' && (!asset || !asset.channels.length || !asset.channels[0].length)) throw new Error('Choose an imported sample for Granular');
+    if (mode === 'virtual-analog') this.analog = new VirtualAnalog(settings[mode], sampleRate, sine);
     this.delay = new Float64Array(mode === 'pluck' ? Math.ceil(sampleRate / 20) + 4 : 0);
   }
-  set(settings: GeneratorEngines) { this.settings = settings; this.previousWidth = NaN; this.previousDamping = NaN; }
+  set(settings: GeneratorEngines) {
+    this.analog?.set(settings['virtual-analog']);
+    this.settings = settings;
+    this.previousWidth = NaN;
+    this.previousDamping = NaN;
+  }
   get sampleHash() { return this.asset?.hash; }
   private random() {
     let x = this.randomState;
@@ -71,6 +79,10 @@ export class GeneratorDSP {
       : time < s.attack + s.decay ? 1 + (s.sustain - 1) * (time - s.attack) / Math.max(1 / this.sampleRate, s.decay) : s.sustain;
   }
   attack(frequency: number, preservePhase = false) {
+    if (this.analog) {
+      if (!preservePhase) this.analog.reset(frequency);
+      return;
+    }
     if (!preservePhase) { this.phase = 0; this.modPhase = 0; this.fmFilters = [new Lowpass(0.5411961), new Lowpass(1.306563)]; }
     this.modalPhases.fill(0); this.modalLevels.fill(1);
     this.previousDamping = NaN; this.controlFrame = 0;
@@ -92,6 +104,7 @@ export class GeneratorDSP {
   }
   sample(frequency: number, elapsed: number, duration: number, mod: GeneratorModulation = NO_MODULATION): number {
     if (!Number.isFinite(frequency) || frequency <= 0) return 0;
+    if (this.analog) return this.analog.sample(frequency, mod);
     const nyquist = this.sampleRate * 0.5;
     if (this.mode === 'modal') {
       const s = this.settings.modal, ratios = MATERIALS[s.material];

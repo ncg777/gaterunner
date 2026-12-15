@@ -276,7 +276,7 @@ export const helpTopics: HelpTopic[] = [
   },
   {
     id: 'engines', group: 'Instruments', title: 'Synth engines & signal flow',
-    summary: 'Choose among nine melodic engines, or combine two with AM/RM.', location: 'Track editor → Generator', target: editor('generator'),
+    summary: 'Choose among ten melodic engines, or combine two with AM/RM.', location: 'Track editor → Generator', target: editor('generator'),
     sections: [
       { title: 'Choose a source', table: { headings: ['Engine', 'Sound and controls'], rows: [
         ['Additive', 'Waveform, Tonewheel, Sequence or Binary partial amplitudes; spectral shaping and multidimensional morphing.'],
@@ -286,13 +286,14 @@ export const helpTopics: HelpTopic[] = [
         ['Modal percussion', 'Struck bell, bar, glass or harmonic modes with individual decay.'],
         ['Variable pulse', 'Continuous pulse width with a bounded harmonic count.'],
         ['Two-operator FM', 'Sine carrier and modulator with a dedicated index envelope.'],
+        ['Virtual analog', 'Two oscillators, sub, noise, drive and a resonant filter.'],
         ['Plucked string', 'Tuned string with seeded excitation, brightness and pluck position.'],
         ['Granular sampler', 'Overlapping grains from a sample asset.'],
       ] } },
       { title: 'Shared controls', paragraphs: ['Melodic engines share notes, amp/pitch envelopes, glide, voice filtering and track effects. Switching engines retains their stored settings. Amp/pitch/filter and engine motion live in Modulation; drum lane envelopes live in Drum Sounds.', 'Melodic voice processing feeds Drive, track level, enabled modulation effects, echo and fades. Global reverb and auxiliary returns join the mix before master trim, soft clipping and Master Pulse. Drum lanes have their own synthesis/filter/send paths before shared track processing.'] },
       { title: 'Combine engines', paragraphs: ['Choose Amplitude modulation (AM) or Ring modulation (RM). Engine A · Carrier supplies sound; Engine B · Modulator shapes A’s amplitude. AM uses a unipolar modulator; RM uses a bipolar modulator. Depth blends from the original A signal. Engine B frequency ratio (0.125–8×) tunes B relative to the played note. B has independent source settings and source modulation, with shared track notes, amp/pitch envelopes, glide, filter and effects.', 'Single engine or zero depth preserves A’s original sound. Switching combination off retains B’s settings. AM/RM is separate from the Two-operator FM synth engine.'] },
-      { title: 'Older presets', paragraphs: ['Active legacy wind/resonance/frozen-noise waveforms migrate to Resonant noise; Choir Ah/Oh migrate to Vocal choir. Inactive waveform metadata on other partial sources does not change their engine. Retired generatorType/fmSynth and virtual-analog fields are ignored; the current FM engine uses its own settings.'] },
-    ], related: ['partials', 'partial-bank', 'noise-choir', 'modal', 'pulse-fm', 'pluck', 'granular'],
+      { title: 'Older presets', paragraphs: ['Active legacy wind/resonance/frozen-noise waveforms migrate to Resonant noise; Choir Ah/Oh migrate to Vocal choir. Inactive waveform metadata on other partial sources does not change their engine. Retired generatorType/fmSynth and virtual-analog fields are ignored; the current FM and Virtual analog engines use their own settings.'] },
+    ], related: ['partials', 'partial-bank', 'noise-choir', 'modal', 'pulse-fm', 'virtual-analog', 'pluck', 'granular'],
   },
   {
     id: 'partials', group: 'Instruments', title: 'Partial sources & spectrum',
@@ -346,6 +347,16 @@ export const helpTopics: HelpTopic[] = [
       { title: 'Two-operator FM', paragraphs: ['A sine modulator changes a sine carrier’s frequency. Modulator / carrier ratio sets frequency spacing, including fractional ratios; Modulation index sets the strength of added components. Its dedicated ADSR shapes index, while the shared amp envelope shapes loudness. Route additional sources to FM index in Modulation. Increasing index can make the result brighter or metallic.'] },
       { ...controls('fm'), title: 'FM controls' },
     ], related: ['engines', 'modulation', 'voices'],
+  },
+  {
+    id: 'virtual-analog', group: 'Instruments', title: 'Virtual analog',
+    summary: 'Blend two oscillators and shape each note with a resonant filter.', location: 'Generator → Synth engine → Virtual analog', target: editor('generator'),
+    sections: [
+      { title: 'Build the sound', paragraphs: ['Choose a starting point or tune B against A. A small detune creates beats. Drift slowly varies each pitch. Pulse width applies only to pulse waves. The sine sub follows A one octave down.', 'Drive adds saturation before the analog filter. Low-pass 24 rolls off more steeply than Low-pass 12. At full key tracking the cutoff doubles for each octave above A4.'] },
+      { title: 'Add motion', paragraphs: ['Try Hollow fifth with a slow LFO routed to Pulse width. For a bass pluck, choose Round bass and route a short decaying envelope to Analog cutoff at +36 semitones. Analog oscillator balance crossfades A and B. These routes work with the track filter off.'] },
+      { title: 'Mathematical waves', paragraphs: ['Sine⁹ raises a sine to the ninth power for narrow rounded peaks. Fejér sums cosine harmonics with linearly decreasing weights to form a periodic impulse. Primes adds only prime-numbered harmonics to the fundamental. Thue–Morse flips harmonic signs according to the parity of the set bits in the zero-based partial index.', 'Math wave shape blends from a pure fundamental to the chosen function. Try Binary haze and route an LFO to Analog math shape. Upper harmonics fade as pitch rises to limit aliasing.'] },
+      controls('virtual-analog'),
+    ], related: ['modulation', 'voices'],
   },
   {
     id: 'pluck', group: 'Instruments', title: 'Plucked string',
