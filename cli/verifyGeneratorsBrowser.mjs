@@ -41,8 +41,8 @@ try {
     const result = await evaluate(`(async () => {
       const root = document.querySelector('#app'); const app = root.__vue_app__._instance?.proxy ?? root._vnode?.component?.proxy;
       const results = [];
-      const scenarios = ['modal','pulse','fm','pluck','granular'].map(mode => ({ mode, second: false }));
-      scenarios.push(...['additive','partial-bank','resonant-noise','choir','modal','pulse','fm','pluck','granular'].map(mode => ({ mode, second: true })));
+      const scenarios = ['modal','pulse','fm','pluck','granular','virtual-analog'].map(mode => ({ mode, second: false }));
+      scenarios.push(...['additive','partial-bank','resonant-noise','choir','modal','pulse','fm','pluck','granular','virtual-analog'].map(mode => ({ mode, second: true })));
       for (const { mode, second } of scenarios) {
         const project = app.getDraftData(); project.bpm = 240;
         project.tracks = [{ ...project.tracks[0], synthMode: second ? 'additive' : mode, sequenceInput: '1 3', release: 0.05,

@@ -60,7 +60,7 @@ const props = defineProps<{ track: unknown; assets?: readonly SampleAsset[] }>()
 const emit = defineEmits<{ change: [settings: SynthEngineSettings] }>();
 const engine = computed(() => normalizeSynthEngine(props.track));
 const modes = [{ title: 'Additive', value: 'additive' }, { title: 'Partial Bank', value: 'partial-bank' }, { title: 'Resonant noise', value: 'resonant-noise' }, { title: 'Vocal choir', value: 'choir' },
-  { title: 'Modal percussion', value: 'modal' }, { title: 'Variable pulse', value: 'pulse' }, { title: 'Two-operator FM', value: 'fm' }, { title: 'Plucked string', value: 'pluck' }, { title: 'Granular sampler', value: 'granular' }];
+  { title: 'Virtual analog', value: 'virtual-analog' }, { title: 'Modal percussion', value: 'modal' }, { title: 'Variable pulse', value: 'pulse' }, { title: 'Two-operator FM', value: 'fm' }, { title: 'Plucked string', value: 'pluck' }, { title: 'Granular sampler', value: 'granular' }];
 const vowels = [{ title: 'Ah / a', value: 'a' }, { title: 'Eh / e', value: 'e' }, { title: 'Ee / i', value: 'i' }, { title: 'Oh / o', value: 'o' }, { title: 'Oo / u', value: 'u' }];
 const noisePresets = [
   { title: 'Balanced resonators', value: {} },

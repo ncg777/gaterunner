@@ -41,12 +41,16 @@ It is useful for:
   equal sections of the loop.
 - **Integrated synthesis:** use tonewheel drawbars, sparse multidimensional
   wavetables, spectral transforms, modal percussion, variable pulse spectra,
-  two-operator FM, plucked strings, granular samples, modulation, filters, and effects.
+  virtual analog, two-operator FM, plucked strings, granular samples, modulation, filters, and effects.
 - **Browser and CLI export:** generate MIDI for a DAW or render deterministic WAV
   files; CLI rendering supports reusable workers and parallel tracks.
 - **Portable projects:** save named presets locally, import or export JSON libraries,
   and share a working draft through its URL.
 - **Installable web app:** use the hosted PWA or run the Vue application locally.
+
+Version **2026.12.14** adds **Virtual analog** in either engine slot. Start with
+Twin saws, Round bass, Slow beating pad, Hollow fifth, Bright strings,
+Prime chimes or Binary haze.
 
 Version **2026.12.10** adds Overview, Split and Editor modes, a resizable
 desktop split, and an Inspector toggle beside the transport.
@@ -320,7 +324,7 @@ Binary source snapshots in a sparse multidimensional wavetable from **Generator*
 
 ### Melodic Sound Palette
 
-Choose among nine synth engines in the Generator tab.
+Choose among ten synth engines in the Generator tab.
 
 - **Additive** keeps tonewheel drawbars, classic Fourier waveforms, sequence and binary
   partial sources, spectrum transforms, unison, and multidimensional wavetable morphing.
@@ -372,6 +376,19 @@ existing top-level track fields, so older presets and URLs require no migration.
 The settings survive preset import/export, URL sharing and CLI `--tracks`/`--preset`
 input, and affect browser playback, browser WAV export and native CLI rendering.
 MIDI retains the track's original note events.
+
+### Virtual analog
+
+Set `synthMode` to `"virtual-analog"` and edit `generatorEngines["virtual-analog"]`.
+Choose Saw, Triangle, Pulse, Sine, Sine⁹, Fejér, Primes or Thue–Morse independently
+for A and B. **Analog math shape** morphs the last four from their fundamental
+to a power of sine, a tapered cosine sum, a prime harmonic series or a spectrum
+with binary parity signs. Octave tables limit upper harmonics. Blend in a sine
+sub and noise, then drive a key-tracked resonant low-pass (12 or 24 dB/octave),
+band-pass or high-pass filter. Route envelopes and LFOs to **Analog cutoff**
+(semitones), **Analog oscillator balance** and **Pulse width**. The track filter
+is independent. Saw and pulse use PolyBLEP edge correction. High notes and strong
+drive can still alias. Legacy `generatorType` and `virtualAnalogSynth` stay inactive.
 
 ### Generators Added in 2026.10.9
 

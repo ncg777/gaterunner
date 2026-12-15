@@ -121,6 +121,6 @@ export async function runGeneratorChecks() {
   try { await prepareGeneratorContext(Tone.getContext(), [{ ...asset, channels: [new Float32Array(rate)] }]); }
   catch { rejectedTampered = true; }
   check(rejectedTampered, 'Cached granular samples must still reject changed PCM under the same hash');
-  return { sources: reports, sharedVoices: 5, modulation: true, monoGlide: true, monoPhaseAcrossGaps: true,
-    tamperedSampleRejected: true, appPlayback: 5, browserWavExports: 5, version: app.appVersion };
+  return { sources: reports, sharedVoices: GENERATOR_MODES.length, modulation: true, monoGlide: true, monoPhaseAcrossGaps: true,
+    tamperedSampleRejected: true, appPlayback: GENERATOR_MODES.length, browserWavExports: GENERATOR_MODES.length, version: app.appVersion };
 }

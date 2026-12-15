@@ -70,7 +70,7 @@ test('rhythmic rendering ignores retained melodic Engine B settings', async () =
 
 test('all Engine B modes render audible finite audio, including unison, mono glide and granular assets', async () => {
   const asset = await createSampleAsset([Float32Array.from({ length: 4800 }, (_, i) => Math.sin(2 * Math.PI * 220 * i / 48000))], 48000, 'Sine');
-  for (const synthMode of ['additive', 'partial-bank', 'resonant-noise', 'choir', 'modal', 'pulse', 'fm', 'pluck', 'granular']) {
+  for (const synthMode of ['additive', 'partial-bank', 'resonant-noise', 'choir', 'modal', 'pulse', 'fm', 'pluck', 'granular', 'virtual-analog']) {
     const data = project({ mode: 'rm', depth: 0.75, frequencyRatio: 1.5,
       engineB: { synthMode, unisonVoices: 2, unisonDetune: 8, generatorEngines: { granular: { asset: asset.hash } } } });
     data.studio = { version: 1, seed: 0, returns: [], assets: [asset] };

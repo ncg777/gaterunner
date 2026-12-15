@@ -57,15 +57,14 @@
 import { computed } from 'vue';
 import { MODULATION_TARGETS, normalizeModulation, type ModulationSettings, type ModulationSource, type ModulationRoute } from '../audio/modulation';
 import { LFO_WAVEFORM_OPTIONS, LFO_SYNC_RATE_OPTIONS } from '../audio/lfo';
-import { GENERATOR_MODULATION, type GeneratorMode } from '../audio/generatorSettings';
+import { GENERATOR_MODE_MODULATION, GENERATOR_MODULATION, type GeneratorMode } from '../audio/generatorSettings';
 const props = defineProps<{ modelValue: ModulationSettings; partialBank?: boolean; generatorMode?: GeneratorMode; sourceOnly?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: ModulationSettings] }>();
 const settings = computed(() => props.modelValue);
 const sourceOptions = computed(() => settings.value.sources.map(s => ({ title: s.name, value: s.id })));
 const targetOptions = computed(() => Object.entries(MODULATION_TARGETS)
   .filter(([value]) => {
-    const targets: Record<GeneratorMode, string[]> = { modal: ['modalDamping'], pulse: ['pulseWidth'], fm: ['fmIndex'], pluck: ['pluckBrightness'], granular: ['grainPosition', 'grainSize'] };
-    if (props.generatorMode) return ['pitch', 'level', 'pan', 'cutoff', 'resonance', 'filterGain', ...targets[props.generatorMode]].includes(value);
+    if (props.generatorMode) return ['pitch', 'level', 'pan', 'cutoff', 'resonance', 'filterGain', ...GENERATOR_MODE_MODULATION[props.generatorMode]].includes(value);
     return !Object.hasOwn(GENERATOR_MODULATION, value);
   })
   .filter(([value]) => props.partialBank || !/^(position|target)/.test(value))

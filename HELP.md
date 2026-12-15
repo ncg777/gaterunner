@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.10**.
+User guide for **2026.12.14**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 
@@ -43,6 +43,7 @@ This manual and the searchable in-app help share one source. In the app, use the
 - [Resonant noise & Vocal choir](#help-noise-choir)
 - [Modal percussion](#help-modal)
 - [Variable pulse & Two-operator FM](#help-pulse-fm)
+- [Virtual analog](#help-virtual-analog)
 - [Plucked string](#help-pluck)
 - [Granular sampler](#help-granular)
 - [Multidimensional wavetable](#help-wavetable)
@@ -513,7 +514,7 @@ Time warp and optional grid snapping happen before the phase shift. Phrase repet
 
 ## Synth engines & signal flow
 
-Choose among nine melodic engines, or combine two with AM/RM.
+Choose among ten melodic engines, or combine two with AM/RM.
 
 **Where:** Track editor → Generator
 
@@ -528,6 +529,7 @@ Choose among nine melodic engines, or combine two with AM/RM.
 | Modal percussion | Struck bell, bar, glass or harmonic modes with individual decay. |
 | Variable pulse | Continuous pulse width with a bounded harmonic count. |
 | Two-operator FM | Sine carrier and modulator with a dedicated index envelope. |
+| Virtual analog | Two oscillators, sub, noise, drive and a resonant filter. |
 | Plucked string | Tuned string with seeded excitation, brightness and pluck position. |
 | Granular sampler | Overlapping grains from a sample asset. |
 
@@ -545,9 +547,9 @@ Single engine or zero depth preserves A’s original sound. Switching combinatio
 
 ### Older presets
 
-Active legacy wind/resonance/frozen-noise waveforms migrate to Resonant noise; Choir Ah/Oh migrate to Vocal choir. Inactive waveform metadata on other partial sources does not change their engine. Retired generatorType/fmSynth and virtual-analog fields are ignored; the current FM engine uses its own settings.
+Active legacy wind/resonance/frozen-noise waveforms migrate to Resonant noise; Choir Ah/Oh migrate to Vocal choir. Inactive waveform metadata on other partial sources does not change their engine. Retired generatorType/fmSynth and virtual-analog fields are ignored; the current FM and Virtual analog engines use their own settings.
 
-**Related:** [Partial sources & spectrum](#help-partials) · [Partial Bank](#help-partial-bank) · [Resonant noise & Vocal choir](#help-noise-choir) · [Modal percussion](#help-modal) · [Variable pulse & Two-operator FM](#help-pulse-fm) · [Plucked string](#help-pluck) · [Granular sampler](#help-granular)
+**Related:** [Partial sources & spectrum](#help-partials) · [Partial Bank](#help-partial-bank) · [Resonant noise & Vocal choir](#help-noise-choir) · [Modal percussion](#help-modal) · [Variable pulse & Two-operator FM](#help-pulse-fm) · [Virtual analog](#help-virtual-analog) · [Plucked string](#help-pluck) · [Granular sampler](#help-granular)
 
 [Back to contents](#table-of-contents)
 
@@ -726,6 +728,51 @@ A sine modulator changes a sine carrier’s frequency. Modulator / carrier ratio
 | Modulation release (seconds) | 0 to 20 | 0.3 |
 
 **Related:** [Synth engines & signal flow](#help-engines) · [Envelopes, LFOs & modulation routes](#help-modulation) · [Voices, unison & glide](#help-voices)
+
+[Back to contents](#table-of-contents)
+
+<a id="help-virtual-analog"></a>
+
+## Virtual analog
+
+Blend two oscillators and shape each note with a resonant filter.
+
+**Where:** Generator → Synth engine → Virtual analog
+
+### Build the sound
+
+Choose a starting point or tune B against A. A small detune creates beats. Drift slowly varies each pitch. Pulse width applies only to pulse waves. The sine sub follows A one octave down.
+
+Drive adds saturation before the analog filter. Low-pass 24 rolls off more steeply than Low-pass 12. At full key tracking the cutoff doubles for each octave above A4.
+
+### Add motion
+
+Try Hollow fifth with a slow LFO routed to Pulse width. For a bass pluck, choose Round bass and route a short decaying envelope to Analog cutoff at +36 semitones. Analog oscillator balance crossfades A and B. These routes work with the track filter off.
+
+### Mathematical waves
+
+Sine⁹ raises a sine to the ninth power for narrow rounded peaks. Fejér sums cosine harmonics with linearly decreasing weights to form a periodic impulse. Primes adds only prime-numbered harmonics to the fundamental. Thue–Morse flips harmonic signs according to the parity of the set bits in the zero-based partial index.
+
+Math wave shape blends from a pure fundamental to the chosen function. Try Binary haze and route an LFO to Analog math shape. Upper harmonics fade as pitch rises to limit aliasing.
+
+### Control ranges
+
+| Control | Range | Default |
+| --- | --- | --- |
+| Balance (0 = A, 1 = B) | 0 to 1 | 0.4 |
+| Pulse width | 0.04 to 0.96 | 0.5 |
+| Math wave shape (0 = fundamental) | 0 to 1 | 1 |
+| B transpose (semitones) | -24 to 24 | 0 |
+| B detune (cents) | -100 to 100 | 7 |
+| Sub oscillator (-1 octave) | 0 to 1 | 0.15 |
+| White noise | 0 to 1 | 0 |
+| Pitch drift (cents) | 0 to 20 | 2 |
+| Pre-filter drive (dB) | 0 to 24 | 3 |
+| Cutoff at A4 (Hz) | 20 to 20000 | 3200 |
+| Resonance | 0 to 1 | 0.25 |
+| Filter key tracking | 0 to 1 | 0.5 |
+
+**Related:** [Envelopes, LFOs & modulation routes](#help-modulation) · [Voices, unison & glide](#help-voices)
 
 [Back to contents](#table-of-contents)
 
