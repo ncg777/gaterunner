@@ -6,7 +6,7 @@ export async function generateWav(
   options: GenerateOptions,
   renderOptions: WavRenderOptions = {},
 ): Promise<Uint8Array> {
-  if (usesDevelopment(options)) {
+  if (usesDevelopment(options) || options.tracks?.some(t => t.sidechain?.source)) {
     const started=performance.now();
     const { renderDevelopment, generatorProject } = await import('../src/audio/developmentRender.js');
     const rendered = await renderDevelopment(generatorProject(options));

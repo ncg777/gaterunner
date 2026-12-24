@@ -3,7 +3,8 @@ import { normalizePresetData, type PresetData } from '../presets.js';
 import { requireValidProject } from '../domain/projectValidation.js';
 import { resolveProjectEvents, type ResolvedProject } from '../domain/developmentSchedule.js';
 import { createScheduledRenderSession, applyReverbSend, generateMidi, type GenerateOptions, type WavChannelRenderResult } from './nativeRenderer.js';
-import { usesDevelopment } from '../domain/development.js';
+import { Ducking, dynamics, type DynamicsKey } from './sidechain.js';
+import { usesDevelopment, compileControl } from '../domain/development.js';
 import { createReturnProcessor } from './auxiliaryReturns.js';
 import { applyMasterClip } from './masterClip.js';
 import { applyMasterPulse } from './masterPulse.js';
@@ -75,7 +76,7 @@ export async function generateDevelopedMidi(project: PresetData): Promise<Uint8A
   return midi.toArray();
 }
 export async function renderDevelopment(input: PresetData, options: DevelopmentRenderOptions = {}): Promise<DevelopmentRenderResult> {
-  const started = performance.now(), project = requireValidProject(input), signal = options.signal, legacy = !usesDevelopment(project);
+  const started = performance.now(), project = requireValidProject(input), signal = options.signal, legacy = !usesDevelopment(project) && !project.tracks.some(t => t.sidechain.source);
   signal?.throwIfAborted();
   for (const asset of project.studio?.assets ?? []) {
     if (await sampleContentHash(asset.channels, asset.sampleRate) !== asset.hash) throw new Error(`Sample content hash mismatch: ${asset.name}`);
@@ -95,6 +96,10 @@ export async function renderDevelopment(input: PresetData, options: DevelopmentR
   const dryGain = gain(project.reverb.dry);
   let reverbSettings: WavChannelRenderResult['reverb'] | undefined;
   const total = project.tracks.length + (project.studio?.returns.length ?? 0) + 1;
+  // Capture uncompressed keys before processing any target, including reciprocal routes.
+  const requested = new Set(project.tracks.map(t => t.sidechain.source).filter(Boolean));
+  const peaks = new Map<string, Float32Array>();
+  const pending = new Map<number, StereoChannels>();
   const mutedTrackIds = new Set(options.mutedTrackIds);
   for (let index = 0; index < project.tracks.length; index++) {
     signal?.throwIfAborted();
@@ -134,7 +139,13 @@ export async function renderDevelopment(input: PresetData, options: DevelopmentR
     if (options.retainStems !== false) stems.push({ id: track.id, name: track.name, kind: 'track', trackIndex: index, channels, recombine: true, stage: 'post-insert' });
     // Legacy summation rounds once after adding each original double-precision
     // track, and applies the dry trim after summation. Preserve that arithmetic.
-    add(preMaster, legacy ? [raw.left,raw.right] : channels);
+    if (requested.has(track.id)) {
+      const peak = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) peak[i] = Math.max(Math.abs(raw.left[i]), Math.abs(raw.right[i]));
+      peaks.set(track.id, peak);
+    }
+    if (requested.size) pending.set(index, channels);
+    else add(preMaster, legacy ? [raw.left,raw.right] : channels);
     if (raw.reverbLeft && raw.reverbRight) add(reverbSend, [raw.reverbLeft, raw.reverbRight]);
     for (const [id, pair] of Object.entries(raw.auxSends ?? {})) if (auxInputs.has(id)) add(auxInputs.get(id)!, pair);
     if (options.preInsertStems) {
@@ -150,6 +161,28 @@ export async function renderDevelopment(input: PresetData, options: DevelopmentR
     }
     options.onProgress?.({ completed: index + 1, total, stage: track.name, cacheHit: trackCacheHit });
   }
+  for (const [index, channels] of pending) {
+    const track = project.tracks[index], settings = { ...track.sidechain };
+    const peak = peaks.get(settings.source);
+    if (peak && track.id !== settings.source) {
+      const detector = new Ducking(sampleRate, settings);
+      const controls = (Object.keys(dynamics) as DynamicsKey[]).map(key => ({
+        key, at: compileControl(track.development, 'sidechain.' + key, settings[key]),
+      }));
+      for (let i = 0; i < frames; i++) {
+        if (i % 128 === 0 && track.development?.enabled) {
+          for (const { key, at } of controls) settings[key] = Number(at(i / sampleRate * project.bpm / 60));
+          detector.set(settings);
+        }
+        const gain = detector.tick(peak[i]);
+        channels[0][i] *= gain;
+        channels[1][i] *= gain;
+      }
+    }
+    add(preMaster, channels);
+  }
+  pending.clear();
+  peaks.clear();
   if(legacy&&dryGain!==1)for(let i=0;i<frames;i++){preMaster[0][i]*=dryGain;preMaster[1][i]*=dryGain;}
   const wet = empty();
   if (reverbSettings) applyReverbSend(wet[0], wet[1], legacy?reverbSend[0].slice():reverbSend[0], legacy?reverbSend[1].slice():reverbSend[1], reverbSettings, sampleRate, project.a4);

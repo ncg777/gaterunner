@@ -190,6 +190,21 @@ export function reconcileWaveshaperParameters(expression: string, previous: Wave
   }
 }
 
+export function driveParameters(settings: WaveshaperSettings): WaveshaperParameter[] {
+  if (settings.curve === 'custom') return settings.customParameters;
+  const values = settings.builtinParameters[settings.curve];
+  return (builtinMap.get(settings.curve)?.parameters ?? []).map(spec => ({
+    ...spec, value: values?.[spec.name] ?? spec.value,
+  }));
+}
+
+/** Compile once for moving coefficients, without regenerating a lookup table per sample. */
+export function movingCurve(settings: WaveshaperSettings, values: Record<string, number>) {
+  if (settings.curve !== 'custom') return builtinEvaluator(builtinMap.get(settings.curve)!, values);
+  const compiled = compileMathExpression(settings.expression);
+  return (input: number) => expressionNumber(compiled.evaluate(input, values));
+}
+
 function builtinEvaluator(entry: WaveshaperBuiltin, values: Record<string, number>): (input: number) => number {
   switch (entry.id) {
     case 'asymmetric-power':

@@ -89,6 +89,7 @@
                 <v-select v-model="curve.interpolation" :items="definitions[curve.target]?.options ? ['step'] : ['linear','smooth','step']" label="Curve" @update:model-value="changed" />
                 <v-select v-model="curve.clock" :items="definitions[curve.target]?.scope==='bus'?['song']:['song','note']" label="Clock" @update:model-value="changed" />
                 <v-select v-if="track.trackKind==='rhythmic' && definitions[curve.target]?.scope==='voice'" :model-value="curve.lane" :items="laneItems" clearable label="Lane (optional)" @update:model-value="curve.lane=optionalNumber($event); changed()" />
+                <v-checkbox v-model="curve.loop" label="Loop between first and last point" hide-details @update:model-value="changed" />
                 <v-btn icon="mdi-delete" aria-label="Delete motion curve" @click="development.automation.splice(i,1); changed()" /></div>
               <AutomationCurveEditor :key="`${track.id}:${curve.id}`" :curve="curve" :definition="definitions[curve.target]" :base-value="baseValue(curve.target)" :context="`${track.id}:${tab}`" @change="development.automation[i]=$event; changed()" />
             </v-card>
@@ -166,6 +167,7 @@
 </template>
 
 <script setup lang="ts">
+import { driveParameters } from '../audio/waveshaper';
 import { computed, ref, watch } from 'vue';
 import { clonePresetData, type PresetData } from '../presets';
 import { normalizeDevelopment, normalizeStudio, parameterDefinitions, returnParameterDefinitions, type ControlValue, type StepControl, type AuxiliaryReturn, type ReturnProcessor, type Automation } from '../domain/development';
@@ -190,7 +192,7 @@ const excerpt = ref(false), rangeStart = ref(0), rangeEnd = ref(4), rangeUnit = 
 const busy = ref(false), status = ref(''), error = ref(''), preview = ref(''), controller = ref<AbortController>();
 const includeLanes=ref(true),includePre=ref(true);
 const uid = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
-const definitions = computed(() => parameterDefinitions(track.value.drumLanes, studio.value.returns.map(a => a.id),track.value.trackKind));
+const definitions = computed(() => parameterDefinitions(track.value.drumLanes, studio.value.returns.map(a => a.id),track.value.trackKind,track.value.waveshaper));
 const targetItems = computed(() => Object.entries(definitions.value).map(([value, definition]) => ({ value, title: definition.label + (value.startsWith('lane.') ? ` · lane ${value.split('.')[1]}` : '') })));
 const voiceTargets = computed(() => targetItems.value.filter(item => definitions.value[item.value].scope === 'voice'));
 const patternItems = computed(() => development.value.patterns.map(p => ({ title: p.name, value: p.id })));
@@ -208,6 +210,9 @@ function addSection() { development.value.sections.push({id:uid('section'),name:
 function moveSection(index:number) { const sections=development.value.sections; [sections[index-1],sections[index]]=[sections[index],sections[index-1]]; changed(); }
 function addStep() { const pattern = development.value.patterns.find(p=>p.id===stepPattern.value); if(pattern) pattern.steps ??= []; (pattern?.steps ?? development.value.steps).push({step:0,gate:1,offsetBeats:0,condition:{},locks:{}}); changed(); }
 function baseValue(target:string):ControlValue { if(target.startsWith('send.')) return development.value.sends[target.slice(5)] ?? -96;
+  if (target.startsWith('drive.')) return driveParameters(track.value.waveshaper).find(p => p.name === target.slice(6))?.value ?? 0;
+  if (target.startsWith('waveshaper.')) return track.value.waveshaper[target.slice(11) as 'mix' | 'inputDriveDb'];
+  if (target.startsWith('sidechain.')) return track.value.sidechain[target.slice(10) as keyof typeof track.value.sidechain];
   if(target.startsWith('modulation.')) return 0;
   if(target.startsWith('lane.')) { const [,lane,key]=target.split('.'); return track.value.drumLanes[Number(lane)]?.parameters[key] ?? 0; }
   return (track.value as unknown as Record<string,ControlValue>)[target] ?? 0; }

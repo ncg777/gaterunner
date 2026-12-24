@@ -1,4 +1,5 @@
-import { resolveWaveshaperCurve, type WaveshaperSettings } from './waveshaper.js';
+import { compileControl, type TrackDevelopment } from '../domain/development.js';
+import { driveParameters, movingCurve, resolveWaveshaperCurve, type WaveshaperSettings } from './waveshaper.js';
 
 export const TANH_CURVE = Float32Array.from(
   { length: 1024 },
@@ -46,11 +47,27 @@ export function getWaveshaperLevels(settings: WaveshaperSettings) {
 export function createWaveshaperProcessor(
   settings: WaveshaperSettings,
   sampleRate: number,
+  development?: TrackDevelopment,
+  bpm = 120,
 ): (input: number) => number {
   const { drive, mix } = getWaveshaperLevels(settings);
-  if (!settings.enabled || mix === 0) return input => input;
+  if (!settings.enabled || (!development && mix === 0)) return input => input;
   const { curve, error } = resolveWaveshaperCurve(settings);
   if (!curve || error) return input => input;
+  const active = (key: string) => development?.enabled && (development.automation.some(c => c.target === key)
+    || development.snapshots.some(s => s.values[key] !== undefined));
+  const control = (key: string, base: number) => active(key)
+    ? compileControl(development, key, base, 0, undefined, undefined, bpm * 0.005 / 60) : undefined;
+  const driveAt = control('waveshaper.inputDriveDb', settings.inputDriveDb);
+  const mixAt = control('waveshaper.mix', settings.mix);
+  const params = driveParameters(settings);
+  const values = Object.fromEntries(params.map(p => [p.name, p.value]));
+  const routes = params.flatMap(p => {
+    const at = control('drive.' + p.name, p.value);
+    return at ? [{ name: p.name, at, integer: p.step === 1 }] : [];
+  });
+  const evaluate = routes.length ? movingCurve(settings, values) : undefined;
+  let frame = 0;
   const coefficients = getWaveshaperHighpassCoefficients(sampleRate);
   const dcBlock = settings.dcBlock;
   let state1 = 0;
@@ -61,14 +78,29 @@ export function createWaveshaperProcessor(
       state2 = 0;
       return 0;
     }
-    let wet = lookupTransferCurve(curve, input * drive);
+    const beat = frame++ * bpm / (60 * sampleRate);
+    const level = driveAt ? 10 ** (Number(driveAt(beat)) / 20) : drive;
+    const blend = mixAt ? Number(mixAt(beat)) / 100 : mix;
+    let wet: number;
+    if (evaluate) {
+      for (const route of routes) {
+        const value = Number(route.at(beat));
+        values[route.name] = route.integer ? Math.round(value) : value;
+      }
+      try {
+        wet = Math.max(-1, Math.min(1, evaluate(Math.max(-1, Math.min(1, input * level)))));
+      } catch {
+        // A moving custom parameter can cross a singularity.
+        return input;
+      }
+    } else wet = lookupTransferCurve(curve, input * level);
     if (dcBlock) {
       const filtered = coefficients.b0 * wet + state1;
       state1 = coefficients.b1 * wet - coefficients.a1 * filtered + state2;
       state2 = coefficients.b2 * wet - coefficients.a2 * filtered;
       wet = filtered;
     }
-    const output = input * (1 - mix) + wet * mix;
+    const output = input * (1 - blend) + wet * blend;
     if (Number.isFinite(output) && Number.isFinite(state1) && Number.isFinite(state2)) return output;
     state1 = 0;
     state2 = 0;

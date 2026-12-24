@@ -1,3 +1,4 @@
+import { compileControl, effectRanges, type TrackDevelopment } from '../../domain/development.js';
 import { normalizePresetTrackData, PHASER_MAX_SWEEP_OCTAVES, type PresetTrackData } from '../../presets.js';
 import { getLfoSyncRateHz } from '../lfo.js';
 
@@ -50,10 +51,12 @@ export function createDelayLine(sampleRate: number, maxDelay: number, cyclic = f
 }
 
 function applyDelayEffect(left: Float32Array, right: Float32Array, sampleRate: number,
-  delayAtTime: (time: number, channel: number) => number, maxDelay: number, feedback: number, mix: [number, number], cyclic = true): void {
+  delayAtTime: (time: number, channel: number) => number, maxDelay: number, feedback: number, mix: [number, number], cyclic = true,
+  update?: (time: number) => { feedback: number; mix: [number, number] }): void {
   const delays = [createDelayLine(sampleRate, maxDelay, cyclic), createDelayLine(sampleRate, maxDelay, cyclic)];
   for (let frame = 0; frame < left.length; frame++) {
     const time = frame / sampleRate;
+    if (update) ({ feedback, mix } = update(time));
     const wetLeft = delays[0](left[frame], delayAtTime(time, 0), feedback);
     const wetRight = delays[1](right[frame], delayAtTime(time, 1), feedback);
     left[frame] = left[frame] * mix[0] + wetLeft * mix[1];
@@ -63,43 +66,86 @@ function applyDelayEffect(left: Float32Array, right: Float32Array, sampleRate: n
 
 /** Native equivalents of the browser's post-distortion modulation chain, in routing order. */
 export function applyNativeTrackEffects(left: Float32Array, right: Float32Array, track: TrackEffects,
-  sampleRate: number, bpm: number, a4: number): void {
+  sampleRate: number, bpm: number, a4: number, development?: TrackDevelopment): void {
+  // Compile only connected targets. Each effect traverses the buffer independently.
+  track = { ...track };
+  function motion(prefix: string) {
+    if (!development?.enabled) return;
+    const routes = (Object.keys(effectRanges) as (keyof typeof effectRanges)[]).flatMap(key => {
+      if (key === 'limiterGain' || !key.startsWith(prefix)) return [];
+      if (!development!.automation.some(c => c.target === key) && !development!.snapshots.some(s => s.values[key] !== undefined)) return [];
+      const at = compileControl(development, key, track[key], 0, undefined, undefined, bpm * 0.005 / 60);
+      return [(beat: number) => { track[key] = Number(at(beat)); }];
+    });
+    if (routes.length) return (time: number) => {
+      for (const set of routes) set(time * bpm / 60);
+    };
+  }
   if (track.vibratoEnabled) {
+    const update = motion('vibrato');
+    let phase = 0;
     // Tone.Vibrato modulates a 5 ms delay; depth scales the bipolar LFO, not pitch in semitones.
     applyDelayEffect(left, right, sampleRate,
-      time => 0.0025 * (1 + track.vibratoDepth * Math.cos(2 * Math.PI * track.vibratoFrequency * time)),
+      (time, channel) => {
+        if (!channel) update?.(time);
+        const delay = 0.0025 * (1 + track.vibratoDepth * Math.cos(update ? phase : 2 * Math.PI * track.vibratoFrequency * time));
+        if (channel) phase += 2 * Math.PI * track.vibratoFrequency / sampleRate;
+        return delay;
+      },
       0.005, 0, [0, 1], false);
   }
   if (track.tremoloEnabled) {
+    const update = motion('tremolo');
+    let angle = 0;
     const phases = [90 - track.tremoloSpread / 2, 90 + track.tremoloSpread / 2].map(degrees => degrees * Math.PI / 180);
     for (let frame = 0; frame < left.length; frame++) {
-      const phase = 2 * Math.PI * track.tremoloFrequency * frame / sampleRate;
+      if (update) {
+        update(frame / sampleRate);
+        phases[0] = (90 - track.tremoloSpread / 2) * Math.PI / 180;
+        phases[1] = (90 + track.tremoloSpread / 2) * Math.PI / 180;
+      }
+      const phase = update ? angle : 2 * Math.PI * track.tremoloFrequency * frame / sampleRate;
+      angle += 2 * Math.PI * track.tremoloFrequency / sampleRate;
       left[frame] *= 0.5 * (1 - track.tremoloDepth * Math.sin(phase - phases[0]));
       right[frame] *= 0.5 * (1 - track.tremoloDepth * Math.sin(phase - phases[1]));
     }
   }
   if (track.chorusEnabled) {
     const rate = getLfoSyncRateHz(track.chorusRate, bpm);
-    const base = track.chorusDelay / 1000;
+    const update = motion('chorus');
+    let base = track.chorusDelay / 1000;
     const phases = [90 - track.chorusSpread / 2, 90 + track.chorusSpread / 2].map(degrees => degrees * Math.PI / 180);
     applyDelayEffect(left, right, sampleRate,
       (time, channel) => base * (1 + track.chorusDepth * Math.sin(2 * Math.PI * rate * time - phases[channel])),
-      base * 2, track.chorusFeedback, wetMix(track.chorusWet));
+      update ? 0.04 : base * 2, track.chorusFeedback, wetMix(track.chorusWet), true, update && (time => {
+        update(time);
+        base = track.chorusDelay / 1000;
+        phases[0] = (90 - track.chorusSpread / 2) * Math.PI / 180;
+        phases[1] = (90 + track.chorusSpread / 2) * Math.PI / 180;
+        return { feedback: track.chorusFeedback, mix: wetMix(track.chorusWet) };
+      }));
   }
   if (track.flangerEnabled) {
     const rate = getLfoSyncRateHz(track.flangerRate, bpm);
-    const base = track.flangerDelay / 1000;
-    const minimum = Math.max(0.00005, base * (1 - track.flangerDepth));
-    const maximum = Math.min(0.04, base * (1 + track.flangerDepth));
+    const update = motion('flanger');
+    let base = track.flangerDelay / 1000;
+    let minimum = Math.max(0.00005, base * (1 - track.flangerDepth));
+    let maximum = Math.min(0.04, base * (1 + track.flangerDepth));
     applyDelayEffect(left, right, sampleRate,
       time => minimum + (maximum - minimum) * (0.5 + 0.5 * Math.sin(2 * Math.PI * rate * time)),
-      0.04, track.flangerFeedback, wetMix(track.flangerWet));
+      0.04, track.flangerFeedback, wetMix(track.flangerWet), true, update && (time => {
+        update(time);
+        base = track.flangerDelay / 1000;
+        minimum = Math.max(0.00005, base * (1 - track.flangerDepth));
+        maximum = Math.min(0.04, base * (1 + track.flangerDepth));
+        return { feedback: track.flangerFeedback, mix: wetMix(track.flangerWet) };
+      }));
   }
-  if (track.phaserEnabled) applyPhaser(left, right, track, sampleRate, bpm, a4);
+  if (track.phaserEnabled) applyPhaser(left, right, track, sampleRate, bpm, a4, motion('phaser'));
 }
 
 function applyPhaser(left: Float32Array, right: Float32Array, track: NativeEffectSettings,
-  sampleRate: number, bpm: number, a4: number): void {
+  sampleRate: number, bpm: number, a4: number, update?: (time: number) => void): void {
   const rate = getLfoSyncRateHz(track.phaserRate, bpm);
   const center = a4 * 2 ** ((track.phaserCenter - 69) / 12);
   const stages = track.phaserStages;
@@ -107,11 +153,19 @@ function applyPhaser(left: Float32Array, right: Float32Array, track: NativeEffec
   const outputs = [new Float64Array(stages * 2), new Float64Array(stages * 2)];
   const feedbackHistory = [new Float32Array(129), new Float32Array(129)];
   const mix = 0.5 + 0.5 * (track.phaserWet <= -96 ? 0 : 10 ** (track.phaserWet / 20));
-  const dryGain = Math.cos(mix * Math.PI / 2);
-  const wetGain = Math.sin(mix * Math.PI / 2);
+  let dryGain = Math.cos(mix * Math.PI / 2);
+  let wetGain = Math.sin(mix * Math.PI / 2);
   // Reproduce the browser's 1024-point octave-to-frequency WaveShaper, including its input domain.
   const curve = Float32Array.from({ length: 1024 }, (_, index) => center * 2 ** (index / 1023 * 2 - 1));
   for (let frame = 0; frame < left.length; frame++) {
+    let scale = 1;
+    if (update) {
+      update(frame / sampleRate);
+      scale = a4 * 2 ** ((track.phaserCenter - 69) / 12) / center;
+      const angle = (1 + (track.phaserWet <= -96 ? 0 : 10 ** (track.phaserWet / 20))) * Math.PI / 4;
+      dryGain = Math.cos(angle);
+      wetGain = Math.sin(angle);
+    }
     const sweep = Math.cos(2 * Math.PI * rate * frame / sampleRate) * track.phaserDepth / 100 * PHASER_MAX_SWEEP_OCTAVES;
     const cursor = frame % 129;
     // One sample of explicit delay plus the feedback connection's processing quantum.
@@ -121,7 +175,7 @@ function applyPhaser(left: Float32Array, right: Float32Array, track: NativeEffec
     for (let stage = 0; stage < stages; stage++) {
       const position = (Math.max(-1, Math.min(1, stage * 2 - (stages - 1) + sweep)) + 1) * 1023 / 2;
       const index = Math.floor(position);
-      const frequency = Math.min(sampleRate / 2, curve[index] + (curve[Math.min(1023, index + 1)] - curve[index]) * (position - index));
+      const frequency = Math.min(sampleRate / 2, scale * (curve[index] + (curve[Math.min(1023, index + 1)] - curve[index]) * (position - index)));
       const omega = 2 * Math.PI * frequency / sampleRate;
       const alpha = Math.sin(omega) / (2 * track.phaserQ);
       const a1 = -2 * Math.cos(omega) / (1 + alpha);

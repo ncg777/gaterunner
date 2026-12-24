@@ -27,6 +27,7 @@ class GeneratorProcessor extends AudioWorkletProcessor {
   private start = 0;
   private releaseFrame = Infinity;
   private end = Infinity;
+  private varying: (keyof GeneratorModulation)[] = [];
   private values: GeneratorModulation = {};
   private modulationKeys: readonly (keyof GeneratorModulation)[] = [];
   constructor(options?: AudioWorkletNodeOptions) {
@@ -64,12 +65,27 @@ class GeneratorProcessor extends AudioWorkletProcessor {
       output.fill(0); return true;
     }
     const frequencies = inputs[0]?.[0], detunes = inputs[1]?.[0];
+    // Web Audio delivers one value for constant AudioParams. Resolve those
+    // once per quantum and visit only genuinely varying routes per sample.
+    const varying = this.varying;
+    varying.length = 0;
+    for (const key of this.modulationKeys) {
+      const p = parameters[key];
+      if (p.length === 1) this.values[key] = p[0];
+      else varying.push(key);
+    }
+    let lastDetune = NaN, pitchScale = 2;
     for (let i = 0; i < output.length; i++) {
       const frame = currentFrame + i;
       if (!this.active && !this.continuous && (!this.events.length || this.events[0].frame > frame)) {
         output[i] = 0; continue;
       }
-      const frequency = (frequencies?.[i] ?? 0) * 2 * 2 ** ((detunes?.[i] ?? 0) / 1200);
+      const detune = detunes?.[i] ?? 0;
+      if (detune !== lastDetune) {
+        lastDetune = detune;
+        pitchScale = detune === 0 ? 2 : 2 * 2 ** (detune / 1200);
+      }
+      const frequency = (frequencies?.[i] ?? 0) * pitchScale;
       while (this.events.length && this.events[0].frame <= frame) {
         const event = this.events.shift()!;
         if (event.type === 'attack') {
@@ -95,8 +111,9 @@ class GeneratorProcessor extends AudioWorkletProcessor {
       }
       if (frame >= this.end) this.active = false;
       if (!this.active && !this.continuous) { output[i] = 0; continue; }
-      for (const key of this.modulationKeys) {
-        const p = parameters[key]; this.values[key] = p.length === 1 ? p[0] : p[i];
+      for (let j = 0; j < varying.length; j++) {
+        const key = varying[j];
+        this.values[key] = parameters[key][i];
       }
       // Mono oscillators keep phase/string state across gaps. Granular stops launching
       // grains at release and resumes after a legato cancellation or another attack.

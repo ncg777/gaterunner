@@ -680,6 +680,18 @@
           <WaveshaperControls v-model="draftTrack.waveshaper" @update:modelValue="handleTrackDraftChange" />
           <v-divider class="my-4" />
           <EditableSlider :label="'Tanh Drive (' + Number(draftTrack.limiterGain).toFixed(1) + ' dB before tanh)'" :min="-48" :max="72" :step="0.1" v-model="draftTrack.limiterGain" @update:modelValue="handleTrackDraftChange" />
+          <v-divider class="my-4" />
+          <h3 class="text-subtitle-2 mb-2">Sidechain compressor</h3>
+          <v-select v-model="draftTrack.sidechain.source" label="Key track"
+            :items="[{ title: 'Off', value: '' }, ...tracks.filter(t => t.id !== draftTrack.id).map(t => ({ title: t.name, value: t.id }))]"
+            density="compact" hide-details @update:model-value="handleTrackDraftChange" />
+          <template v-if="draftTrack.sidechain.source">
+            <p class="text-caption my-2">The key lowers this track’s dry level. Reverb and auxiliary sends stay independent.</p>
+            <EditableSlider v-for="(spec, key) in dynamics" :key="key" :label="spec[0]"
+              :min="spec[1]" :max="spec[2]" :step="0.1" v-model="draftTrack.sidechain[key]"
+              @update:model-value="handleTrackDraftChange" />
+          </template>
+          <p class="text-caption mt-3">Use Automation to animate Drive, compressor and effect controls.</p>
         </v-window-item>
 
         <v-window-item v-if="!midiOutput" value="chorus" class="control-tab-panel">
@@ -844,6 +856,7 @@ import { editorHelpTopics } from '../help/content';
 import { defineComponent, type PropType } from 'vue';
 import EditableSlider from './EditableSlider.vue';
 import SynthEngineControls from './SynthEngineControls.vue';
+import { dynamics } from '../audio/sidechain';
 import TrackModulationControls from './TrackModulationControls.vue';
 import { normalizeEngineCombination, normalizeSynthEngine, type EngineCombinationSettings, type SynthEngineSettings } from '../audio/synthEngine';
 import ReverbControls from './ReverbControls.vue';
@@ -907,6 +920,7 @@ export default defineComponent({
     WaveshaperControls,
   },
   props: {
+    tracks: { type: Array as PropType<PresetTrackData[]>, default: () => [] },
     scale: { type: Array as PropType<number[]>, default: () => [] },
     sourceOnly: { type: Boolean, default: false },
     workspaceMode: { type: String, default: 'split' },
@@ -934,6 +948,7 @@ export default defineComponent({
   emits: ['track-change', 'reverb-change'],
   data() {
     return {
+      dynamics,
       draftTrack: clonePresetTrackData(this.track ?? DEFAULT_PRESET_TRACK_DATA),
       draftReverb: { ...this.reverb },
       tonewheelDrawbarLabels: TONEWHEEL_DRAWBAR_LABELS,

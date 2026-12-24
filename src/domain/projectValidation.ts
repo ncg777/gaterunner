@@ -46,6 +46,7 @@ function validateNormalizedProject(input: unknown): { project: PresetData; diagn
       if (!curve || typeof curve !== 'object') { issue(`${path}.${i}`, 'Expected curve'); continue; }
       const definition = Object.hasOwn(definitions,curve.target)?definitions[curve.target]:undefined;
       if (!definition) { issue(`${path}.${i}.target`, 'Unsupported automation target'); continue; }
+      if (curve.loop !== undefined && typeof curve.loop !== 'boolean') issue(path, 'Loop must be on or off');
       if (!['step', 'linear', 'smooth'].includes(curve.interpolation)) issue(`${path}.${i}`, 'Invalid interpolation');
       if(curve.clock!==undefined&&!['song','note'].includes(curve.clock))issue(`${path}.${i}.clock`,'Use song or note clock');
       if(curve.clock==='note'&&definition.scope==='bus')issue(`${path}.${i}.clock`,'Bus automation uses song time; note time requires a voice control');
@@ -115,7 +116,7 @@ function validateNormalizedProject(input: unknown): { project: PresetData; diagn
     }
     const d = track.development, path = `tracks.${index}.development`;
     if (!d) continue;
-    const definitions = parameterDefinitions(track.drumLanes, [...returnIds],track.trackKind);
+    const definitions = parameterDefinitions(track.drumLanes, [...returnIds],track.trackKind,track.waveshaper);
     const patternIds = ids(d.patterns, `${path}.patterns`);
     ids(d.sections, `${path}.sections`);
     const steps = (list: StepControl[], prefix: string) => list.forEach((s, i) => {
