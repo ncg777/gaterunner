@@ -432,6 +432,7 @@
               <EditorSurface
                 ref="trackEditor"
                 v-show="dockView === 'editor'"
+                :tracks="tracks"
                 :track="currentTrack"
                 :scale="selectedTrackScale"
                 :reverb="reverbSettings"
@@ -537,6 +538,7 @@ import { buildLegacyTrackEvents, type ScheduledEvent } from './domain/scheduling
 import { usesDevelopment, normalizeStudio, type ProjectStudio } from './domain/development';
 import { resolveProjectEvents, resolveProjectEventsWithScale, trackDurationBeats, type ResolvedProject } from './domain/developmentSchedule';
 import { renderBrowserDevelopment } from './audio/browserDevelopment';
+import { syncDetectors, disposeDetector } from './audio/liveSidechain';
 import { canPlayDevelopmentLive, scheduleLiveDevelopmentSends } from './audio/liveDevelopment';
 import ExportProgressDialog from './components/ExportProgressDialog.vue';
 import HelpDialog from './components/HelpDialog.vue';
@@ -689,6 +691,7 @@ interface TrackAudioChain {
   echoPingPong: boolean;
   maxDelay: number;
   echoReturnGain: Tone.Gain;
+  duckGain: Tone.Gain;
   dryGain: Tone.Gain;
   reverbSend: Tone.Gain;
   drumReverbFadeGain: Tone.Gain;
@@ -1672,7 +1675,7 @@ export default defineComponent({
       }
     },
     async renderMixWav(signal?: AbortSignal): Promise<Uint8Array> {
-      if (usesDevelopment(this.getDraftData())) {
+      if (usesDevelopment(this.getDraftData()) || this.tracks.some(t => t.sidechain.source)) {
         const rendered = await renderBrowserDevelopment(this.getDraftData(), { signal,
           onProgress: p => this.setWavExportProgress(5 + 80 * p.completed / p.total, p.stage) });
         return encodeWavInWorker(rendered.channels, rendered.sampleRate, { signal });
@@ -2052,7 +2055,9 @@ export default defineComponent({
 
       // Only the always-on backbone is wired here; sources and effects join the chain
       // when routeTrackAudioChain runs for the track's current settings.
-      mixGain.connect(dryGain);
+      const duckGain = markRaw(new Tone.Gain(1));
+      mixGain.connect(duckGain);
+      duckGain.connect(dryGain);
       reverbSend.connect(this.getOrCreateReverbChain().lowCut);
       drumReverbFadeGain.connect(drumReverbTrackGain);
       drumReverbTrackGain.connect(reverbSend);
@@ -2084,6 +2089,7 @@ export default defineComponent({
         echoPingPong,
         maxDelay,
         echoReturnGain,
+        duckGain,
         dryGain,
         reverbSend,
         drumReverbFadeGain,
@@ -2701,6 +2707,8 @@ export default defineComponent({
       chain.wavetableLfoLoop?.dispose();
       chain.echo?.dispose();
       chain.echoReturnGain.dispose();
+      disposeDetector(chain);
+      chain.duckGain.dispose();
       chain.dryGain.dispose();
       chain.reverbSend.dispose();
       chain.drumReverbFadeGain.dispose();
@@ -2809,7 +2817,7 @@ export default defineComponent({
       }
       signalChain.push(chain.fadeGain, chain.mixGain);
       Tone.connectSeries(...signalChain);
-      chain.mixGain.connect(chain.dryGain);
+      chain.mixGain.connect(chain.duckGain);
       if (track.trackKind === 'rhythmic') {
         if (track.echoEnabled) {
           this.ensureTrackEcho(chain).connect(chain.echoReturnGain);
@@ -3195,9 +3203,14 @@ export default defineComponent({
         if (!existing && !createMissingChains) {
           continue;
         }
-        const chain = this.getOrCreateTrackChain(track);
-        this.updateTrackChainSettings(track, chain);
+        if (existing) this.updateTrackChainSettings(track, existing);
+        else this.getOrCreateTrackChain(track);
       }
+      if (this.isRunning) void this.syncSidechains().catch(error => this.showPlaybackErrorMessage(String(error)));
+    },
+    syncSidechains() {
+      const generation = this.playbackGeneration;
+      return syncDetectors(this.tracks, this.trackSynths, () => generation === this.playbackGeneration);
     },
     updateTrackTempoEffects(track: PresetTrackData, chain: TrackAudioChain, when: number) {
       chain.chorus?.frequency.setValueAtTime(this.getModulationRateHz(track.chorusRate), when);
@@ -3411,7 +3424,7 @@ export default defineComponent({
       }
       if (this.developmentSchedule && !this.useMidiOutput) {
         this.developmentSendCleanup = scheduleLiveDevelopmentSends(Tone.getContext(), this.getDraftData(),
-          new Map(Object.entries(this.trackSynths).map(([id, chain]) => [id, chain.reverbSend])));
+          new Map(Object.entries(this.trackSynths).map(([id, chain]) => [id, chain.reverbSend])), this.trackSynths);
       }
       if (this.developmentSchedule) {
         const generation = this.playbackGeneration;
@@ -3549,6 +3562,7 @@ export default defineComponent({
         if (generation !== this.playbackGeneration) return;
         resetLiveScheduling(Tone.getContext());
         this.applyRealtimeSettings({ rebuildLoops: false, createMissingChains: true });
+        if (!this.useMidiOutput) await this.syncSidechains();
         await setMasterPulse(getMasterBus(), this.masterPulse, this.bpm);
         if (generation !== this.playbackGeneration) return;
         this.isRunning = true;

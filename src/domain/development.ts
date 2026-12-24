@@ -1,3 +1,5 @@
+import { driveParameters, type WaveshaperSettings } from '../audio/waveshaper.js';
+import { dynamics } from '../audio/sidechain.js';
 import { getDrumParameterDefinitions, type DrumLane } from './rhythmTrack.js';
 import { MODULATION_TARGETS } from '../audio/modulation.js';
 
@@ -14,7 +16,7 @@ export interface Pattern { id: string; name: string; sequence: string; steps?: S
 export interface Section { id: string; name: string; pattern: string; length: number; unit: 'bars' | 'beats';
   fill?: boolean; boundary?: 'cut' | 'carry'; choices?: { pattern: string; condition: Condition }[] }
 export interface ControlPoint { beat: number; value: ControlValue }
-export interface Automation { id: string; target: string; lane?: number; interpolation: 'linear' | 'step' | 'smooth';
+export interface Automation { loop?: boolean; id: string; target: string; lane?: number; interpolation: 'linear' | 'step' | 'smooth';
   clock?: 'song' | 'note'; points: ControlPoint[] }
 export interface SoundSnapshot { id: string; name: string; values: Record<string, ControlValue> }
 export interface SnapshotCue { beat: number; snapshot: string; morphBeats?: number; lane?: number }
@@ -66,8 +68,31 @@ export const RETURN_PARAMETERS: Record<string, ParameterDefinition> = {
   drive: { label: 'Saturation', min: 0, max: 24, scope: 'bus', continuous: true },
   mode: { label: 'Mode', options: ['mono', 'stereo', 'ping-pong', 'lowpass', 'highpass'], scope: 'bus', continuous: false },
 };
-export function parameterDefinitions(lanes: readonly DrumLane[] = [], returnIds: readonly string[] = [], trackKind: 'melodic'|'rhythmic' = 'melodic') {
+export const effectRanges = {
+  limiterGain: [-48, 72], vibratoFrequency: [0.01, 40], vibratoDepth: [0, 1],
+  tremoloFrequency: [0.01, 40], tremoloDepth: [0, 1], tremoloSpread: [0, 360],
+  chorusDelay: [0.5, 20], chorusDepth: [0, 1], chorusSpread: [0, 180], chorusFeedback: [0, 0.95], chorusWet: [-96, 0],
+  flangerDelay: [0.1, 20], flangerDepth: [0, 1], flangerFeedback: [0, 0.95], flangerWet: [-96, 0],
+  phaserCenter: [0, 127], phaserDepth: [0, 100], phaserFeedback: [0, 0.95], phaserQ: [0.01, 30], phaserWet: [-96, 0],
+};
+function bus(label: string, min: number, max: number): ParameterDefinition {
+  return { label, min, max, scope: 'bus', continuous: true };
+}
+for (const [key, [min, max]] of Object.entries(effectRanges)) {
+  const label = key === 'limiterGain' ? 'Tanh drive (dB)' : key[0].toUpperCase() + key.slice(1).replace(/[A-Z]/g, ' $&');
+  TRACK_PARAMETERS[key] = bus(label, min, max);
+}
+TRACK_PARAMETERS['waveshaper.inputDriveDb'] = bus('Drive input (dB)', -24, 36);
+TRACK_PARAMETERS['waveshaper.mix'] = bus('Drive mix (%)', 0, 100);
+for (const [key, [label, min, max]] of Object.entries(dynamics)) {
+  TRACK_PARAMETERS['sidechain.' + key] = bus('Sidechain · ' + label, min, max);
+}
+
+export function parameterDefinitions(lanes: readonly DrumLane[] = [], returnIds: readonly string[] = [], trackKind: 'melodic'|'rhythmic' = 'melodic', drive?: WaveshaperSettings) {
   const definitions = { ...TRACK_PARAMETERS };
+  if (drive) for (const p of driveParameters(drive)) {
+    definitions['drive.' + p.name] = bus('Drive curve · ' + p.name, p.min, p.max);
+  }
   if(trackKind==='rhythmic'){
     for(const key of ['filterFrequency','filterQ','filterGain'])definitions[key]={...definitions[key],scope:'bus'};
     for(const key of ['filterEnabled','filterType','attack','decay','sustain','release','glideTime','glideMode','monoLegato',...Object.keys(definitions).filter(k=>k.startsWith('modulation.'))])delete definitions[key];
@@ -129,6 +154,10 @@ export function normalizeStudio(value: unknown): ProjectStudio | undefined {
 export function curveValue(curve: Automation, beat: number, fallback: ControlValue): ControlValue {
   const points = curve.points;
   if (!points.length || beat < points[0].beat) return fallback;
+  if (curve.loop && points.length > 1) {
+    const start = points[0].beat, period = points[points.length - 1].beat - start;
+    if (period > 0) beat = start + (beat - start) % period;
+  }
   let previous = points[0];
   for (let i = 1; i < points.length; i++) {
     const next = points[i];

@@ -1,3 +1,4 @@
+import { normalizeSidechain, type Sidechain } from './audio/sidechain.js';
 import { normalizeTonewheelDrawbars, normalizeTonewheelWavetable } from './audio/sourceSettings.js';
 import { DEFAULT_REVERB_DECAY_CURVE, normalizeReverbDecayCurve } from './audio/reverbImpulse.js';
 import type { ModulationSettings } from './audio/modulation.js';
@@ -164,6 +165,7 @@ export interface PresetTrackData {
   /** Phase origin: context clock, track note event, or song playback start. */
   filterLfoRetrigger: LfoPhaseMode;
   limiterGain: number;
+  sidechain: Sidechain;
   waveshaper: WaveshaperSettings;
   echoEnabled: boolean;
   echoDelay: EchoDelayValue;
@@ -431,6 +433,7 @@ export const DEFAULT_PRESET_TRACK_DATA: PresetTrackData = {
   filterLfoInitPhase: 0,
   filterLfoRetrigger: 'song',
   limiterGain: 0,
+  sidechain: normalizeSidechain(),
   waveshaper: normalizeWaveshaperSettings(undefined),
   echoEnabled: false,
   echoDelay: '1/4',
@@ -818,6 +821,7 @@ export function clonePresetTrackData(track: PresetTrackData): PresetTrackData {
     filterLfoInitPhase: track.filterLfoInitPhase,
     filterLfoRetrigger: track.filterLfoRetrigger,
     limiterGain: track.limiterGain,
+    sidechain: normalizeSidechain(track.sidechain),
     waveshaper: cloneWaveshaperSettings(track.waveshaper),
     echoEnabled: track.echoEnabled,
     echoDelay: track.echoDelay,
@@ -937,6 +941,7 @@ export function normalizePresetTrackData(value: unknown, index = 0): PresetTrack
     filterLfoRetrigger: raw.filterLfoRetrigger === 'free' || raw.filterLfoRetrigger === 'note' || raw.filterLfoRetrigger === 'song'
       ? raw.filterLfoRetrigger : DEFAULT_PRESET_TRACK_DATA.filterLfoRetrigger,
     limiterGain: clamp(parseNumber(raw.limiterGain, DEFAULT_PRESET_TRACK_DATA.limiterGain), -48, 72),
+    sidechain: normalizeSidechain(raw.sidechain),
     waveshaper: normalizeWaveshaperSettings(raw.waveshaper),
     echoEnabled: Boolean(raw.echoEnabled ?? DEFAULT_PRESET_TRACK_DATA.echoEnabled),
     echoDelay: normalizeEchoDelay(raw.echoDelay),
@@ -1209,6 +1214,7 @@ export function arePresetDataEqual(left: PresetData, right: PresetData): boolean
       || leftTrack.filterLfoInitPhase !== rightTrack.filterLfoInitPhase
       || leftTrack.filterLfoRetrigger !== rightTrack.filterLfoRetrigger
       || leftTrack.limiterGain !== rightTrack.limiterGain
+      || JSON.stringify(leftTrack.sidechain) !== JSON.stringify(rightTrack.sidechain)
       || JSON.stringify(leftTrack.waveshaper) !== JSON.stringify(rightTrack.waveshaper)
       || leftTrack.echoEnabled !== rightTrack.echoEnabled
       || leftTrack.echoDelay !== rightTrack.echoDelay

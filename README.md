@@ -1,5 +1,12 @@
 # GateRunner
 
+## 2026.12.24
+
+- In **Drive**, select a key track under **Sidechain compressor**. The stereo peak of the key after effects, fades and mute controls the target's dry gain. Sends remain independent. Off, a missing key or a muted key leaves the target uncompressed after release.
+- In **Automation**, add a motion curve and choose Drive input, Mix, an active built-in or custom coefficient, Tanh drive, compressor settings or a continuous insert effect control. Enable the effect and development. Loop repeats the segment from the first point to the last. Match the endpoints for a smooth cycle.
+- Level, Drive input, Mix and Tanh drive support live scheduling. Coefficient, compressor and other insert curves use the native render path for playback and WAV export. Curve selection, routing, switches, synced divisions and stage counts remain static.
+- Run `node --import tsx cli/benchWorklet.mjs` to measure active generator processing with constant parameters.
+
 GateRunner turns short sequences of integers into playable, evolving harmony. Each
 integer is a bitmask over a Forte-number pitch-class set, so one compact value can
 describe a note or an entire chord. Build multitrack patterns in the browser, shape

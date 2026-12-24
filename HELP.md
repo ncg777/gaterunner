@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.14**.
+User guide for **2026.12.24**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 
@@ -987,7 +987,11 @@ Enable Waveshaper for melodic or rhythmic tracks. Choose a built-in saturation, 
 - The graph is a read-only transfer curve: x is the signed input sample, not time. Inputs outside −1 to +1 use endpoint values; finite outputs are clipped to that same range, not normalized.
 - Custom formulas support constants PI and E and math functions. Free variables create controls: sin(k\*x+p) exposes k and p. Each has editable value, Min, Max and Step; Min \< Max and 0 \< Step ≤ range.
 - Invalid syntax or non-finite validation results bypass the whole optional effect, including wet drive and DC block. sqrt(x) fails on negative samples; 1/x fails at zero. Use a valid formula before expecting a change.
-- Per-curve and custom settings are retained when switching curves. Waveshaper parameters do not support automation. Neither transfer stage uses oversampling; aggressive shaping can alias.
+- Per-curve and custom settings are retained when switching curves. Use Automation to draw motion curves for Input Drive, Mix, Tanh Drive and the active curve parameters. The live waveshaper uses 4x oversampling. The native renderer uses the project sample rate, so aggressive shaping can alias.
+
+### Sidechain compressor
+
+In Drive, select another track as the key. Audio above Threshold reduces the dry level of this track according to Ratio. Attack and Release are in milliseconds. Mix blends compressed and original levels. The detector listens after track effects, fade and mute, before compression. Reverb and auxiliary sends stay independent. Select Off to bypass.
 
 ### Separate Tanh Drive
 

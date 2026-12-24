@@ -39,8 +39,23 @@ test('generator worklets skip silent quanta and preserve sample-accurate sound a
           assert.equal(out[i], expected, `${mode}: frame ${at}`);
         }
       }
+      if (mode === 'virtual-analog') {
+        globals.currentFrame = 640;
+        processor.port.onmessage({ data: { type: 'attack', frame: 640 } });
+        source.attack(220);
+        parameters.analogMix = Float32Array.from({ length: 128 }, (_, i) => i / 256);
+        const detune = Float32Array.from({ length: 128 }, (_, i) => i);
+        processor.process([[pitch], [detune]], [[out]], parameters);
+        for (let i = 0; i < out.length; i++) {
+          assert.equal(out[i], Math.fround(source.sample(220 * 2 ** (i / 1200), i / 48000,
+            Infinity, { analogMix: parameters.analogMix[i] })));
+        }
+        processor.port.onmessage({ data: { type: 'reset', frame: 768 } });
+        globals.currentFrame = 768;
+        processor.process([[pitch], [detune]], [[out]], parameters);
+      }
       const reads = pitchReads;
-      globals.currentFrame = 640;
+      globals.currentFrame = 896;
       processor.process([[pitch], [new Float32Array(128)]], [[out]], parameters);
       assert.equal(pitchReads, reads, `${mode}: released source must return to the idle path`);
     }

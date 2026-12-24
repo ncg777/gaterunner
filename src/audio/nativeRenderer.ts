@@ -92,6 +92,7 @@ import { NativeEnvelopeAutomation, prepareNativeMonoEnvelopes } from './native/n
 export interface GenerateTrackOptions extends Partial<NativeEffectSettings> {
   engineCombination?: EngineCombinationSettings;
   id?: string;
+  sidechain?: import('./sidechain.js').Sidechain;
   development?: TrackDevelopment;
   /** Optional display name for the track. */
   name?: string;
@@ -334,7 +335,7 @@ export interface WavRenderOptions {
 
 let pcs12Initialized = false;
 
-type NormalizedTrack = Required<Omit<GenerateTrackOptions, 'generatorType' | 'fmSynth' | 'virtualAnalogSynth' | 'development' | 'id' | 'engineCombination'>> & Pick<GenerateTrackOptions, 'engineCombination'>;
+type NormalizedTrack = Required<Omit<GenerateTrackOptions, 'generatorType' | 'fmSynth' | 'virtualAnalogSynth' | 'development' | 'sidechain' | 'id' | 'engineCombination'>> & Pick<GenerateTrackOptions, 'engineCombination'>;
 export type NormalizedReverb = Required<GenerateReverbOptions>;
 
 export interface WavChannelRenderResult {
@@ -992,7 +993,7 @@ export async function renderWavChannels(
   options: GenerateOptions,
   selectedTrackIndex?: number,
 ): Promise<WavChannelRenderResult> {
-  if (usesDevelopment(options)) {
+  if (usesDevelopment(options) || options.tracks?.some(t => t.sidechain?.source)) {
     const { renderDevelopment, generatorProject } = await import('./developmentRender.js');
     const rendered = await renderDevelopment(generatorProject(options));
     const channels = selectedTrackIndex === undefined ? rendered.preMaster : rendered.stems.filter(s => s.trackIndex === selectedTrackIndex)
@@ -1584,15 +1585,17 @@ function renderPreparedWavChannels(
     if (!dry && drumEchoLeft && drumEchoRight) {
       applyNativeEcho(drumEchoLeft, drumEchoRight, entry.track, sampleRate, echoDelaySeconds, trackLeft, trackRight, echoControls);
     }
-    const shapeLeft = createWaveshaperProcessor(entry.track.waveshaper, sampleRate);
-    const shapeRight = createWaveshaperProcessor(entry.track.waveshaper, sampleRate);
-    const limiterGain = dbToGain(entry.track.limiterGain);
+    const shapeLeft = createWaveshaperProcessor(entry.track.waveshaper, sampleRate, development, prepared.bpm);
+    const shapeRight = createWaveshaperProcessor(entry.track.waveshaper, sampleRate, development, prepared.bpm);
+    const fixedLimiter = dbToGain(entry.track.limiterGain);
+    const limiterAt = compileControl(development, 'limiterGain', entry.track.limiterGain, 0, undefined, undefined, slewBeats);
     for (let frame = 0; frame < frameCount; frame += 1) {
+      const limiterGain = development ? dbToGain(Number(limiterAt(frame / sampleRate * prepared.bpm / 60))) : fixedLimiter;
       const gain = development?.enabled ? dbToGain(Number(busGain(frame / sampleRate * prepared.bpm / 60))) : trackGain;
       trackLeft[frame] = (dry ? trackLeft[frame] : Math.fround(lookupTransferCurve(TANH_CURVE, Math.fround(shapeLeft(trackLeft[frame]) * limiterGain)))) * gain;
       trackRight[frame] = (dry ? trackRight[frame] : Math.fround(lookupTransferCurve(TANH_CURVE, Math.fround(shapeRight(trackRight[frame]) * limiterGain)))) * gain;
     }
-    if (!dry) applyNativeTrackEffects(trackLeft, trackRight, entry.track, sampleRate, prepared.bpm, prepared.a4);
+    if (!dry) applyNativeTrackEffects(trackLeft, trackRight, entry.track, sampleRate, prepared.bpm, prepared.a4, development);
     if (!dry && !isDrumTrack) applyNativeEcho(trackLeft, trackRight, entry.track, sampleRate, echoDelaySeconds, trackLeft, trackRight, echoControls);
     const [filterLeft, filterRight] = createStereoFilter({ ...entry.track, filterEnabled: !dry && isDrumTrack && entry.track.filterEnabled }, sampleRate);
     const filterEvents = events.slice().sort((left, right) => left.time - right.time || left.order - right.order);
@@ -1726,7 +1729,7 @@ export async function combineWavChannelRenders(
  */
 export async function generateWav(options: GenerateOptions, renderOptions: WavRenderOptions = {}): Promise<Uint8Array> {
   const started = performance.now();
-  if (usesDevelopment(options)) {
+  if (usesDevelopment(options) || options.tracks?.some(t => t.sidechain?.source)) {
     const { renderDevelopment, generatorProject } = await import('./developmentRender.js');
     const rendered = await renderDevelopment(generatorProject(options));
     return encodeWavFromChannelsSync(rendered.channels, rendered.sampleRate);
