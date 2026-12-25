@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.24**.
+User guide for **2026.12.25**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 

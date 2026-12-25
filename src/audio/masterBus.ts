@@ -1,5 +1,6 @@
 import { markRaw } from 'vue';
 import * as Tone from 'tone';
+import { workletLoader } from './loadWorklet';
 import { MASTER_CLIP_CURVE, MASTER_CLIP_DOMAIN } from './masterClip.js';
 import { normalizeMasterPulse, type MasterPulseSettings } from './masterPulse.js';
 
@@ -19,7 +20,7 @@ export interface MasterBus {
 }
 
 const buses = new WeakMap<Tone.BaseContext, MasterBus>();
-const pulseModules = new WeakMap<Tone.BaseContext, Promise<void>>();
+const loadMasterPulse = workletLoader(() => import('./masterPulse.worklet?worker&url'));
 
 /**
  * One bus per context: an offline render builds its own so the exported mix passes
@@ -61,16 +62,7 @@ export async function setMasterPulse(bus: MasterBus, value: unknown, bpm: number
   const context = bus.input.context;
   if (!bus.pulseReady) {
     bus.pulseReady = (async () => {
-      let ready = pulseModules.get(context);
-      if (!ready) {
-        ready = (async () => {
-          const { default: url } = await import('./masterPulse.worklet?worker&url');
-          await context.addAudioWorkletModule(url);
-        })();
-        pulseModules.set(context, ready);
-        ready.catch(() => pulseModules.delete(context));
-      }
-      await ready;
+      await loadMasterPulse(context);
       if (bus.disposed) return;
       const node = context.createAudioWorkletNode('gaterunner-master-pulse', {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1],
