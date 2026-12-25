@@ -1,5 +1,9 @@
 # GateRunner
 
+## 2026.12.25
+
+- Fixed the playback error when selecting a sidechain key track with a worklet synth or Master Pulse active.
+
 ## 2026.12.24
 
 - In **Drive**, select a key track under **Sidechain compressor**. The stereo peak of the key after effects, fades and mute controls the target's dry gain. Sends remain independent. Off, a missing key or a muted key leaves the target uncompressed after release.

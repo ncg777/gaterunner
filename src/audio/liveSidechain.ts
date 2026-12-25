@@ -1,4 +1,5 @@
 import * as Tone from 'tone';
+import { workletLoader } from './loadWorklet';
 import type { PresetTrackData } from '../presets.js';
 
 interface Bus {
@@ -7,7 +8,7 @@ interface Bus {
   detector?: AudioWorkletNode;
   keyBus?: Tone.Gain;
 }
-const modules = new WeakMap<Tone.BaseContext, Promise<void>>();
+const loadSidechain = workletLoader(() => import('./sidechain.worklet?worker&url'));
 
 export function disposeDetector(bus: Bus) {
   if (!bus.detector) return;
@@ -26,13 +27,7 @@ export function disposeDetector(bus: Bus) {
 export async function syncDetectors(tracks: PresetTrackData[], buses: Record<string, Bus>, current: () => boolean) {
   const context = Tone.getContext();
   if (tracks.some(t => t.sidechain.source && buses[t.id])) {
-    let ready = modules.get(context);
-    if (!ready) {
-      ready = import('./sidechain.worklet?worker&url').then(({ default: url }) => context.addAudioWorkletModule(url));
-      modules.set(context, ready);
-      ready.catch(() => modules.delete(context));
-    }
-    await ready;
+    await loadSidechain(context);
     if (!current()) return;
   }
   for (const track of tracks) {

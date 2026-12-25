@@ -1,4 +1,5 @@
 import * as Tone from 'tone';
+import { workletLoader } from './loadWorklet';
 import { GeneratorInputGate } from './generatorInputGate';
 import { GENERATOR_MODE_MODULATION, isGeneratorMode, type GeneratorMode, type GeneratorModulation } from './generatorSettings.js';
 import type { GeneratorSample } from './generatorDSP.js';
@@ -6,22 +7,13 @@ import { normalizeSynthEngine, resolveGeneratorEngine, resolveSynthMode, type Sy
 import { sampleContentHash } from './sampleAssets.js';
 import type { ModulationTime, ModulationValues } from './modulation.js';
 
-const modules = new WeakMap<Tone.BaseContext, Promise<void>>();
+const loadGenerators = workletLoader(() => import('./generator.worklet?worker&url'));
 const uploads = new WeakMap<Tone.BaseContext, Map<string, Promise<void>>>();
 const prepared = new WeakSet<Tone.BaseContext>();
 const uploaded = new WeakMap<Tone.BaseContext, Set<string>>();
 /** Load before constructing/offline-scheduling voices. Existing engines need no worklet. */
 export async function prepareGeneratorContext(context: Tone.BaseContext, samples: readonly GeneratorSample[] = []): Promise<void> {
-  let ready = modules.get(context);
-  if (!ready) {
-    ready = (async () => {
-      const { default: url } = await import('./generator.worklet?worker&url');
-      await context.addAudioWorkletModule(url);
-    })();
-    modules.set(context, ready);
-    ready.catch(() => modules.delete(context));
-  }
-  await ready;
+  await loadGenerators(context);
   prepared.add(context);
   let loaded = uploads.get(context);
   if (!loaded) { loaded = new Map(); uploads.set(context, loaded); }
