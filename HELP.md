@@ -1,6 +1,6 @@
 # GateRunner help
 
-User guide for **2026.12.25**.
+User guide for **2026.12.31**.
 
 This manual and the searchable in-app help share one source. In the app, use the Help button or F1; editor Help buttons open the relevant topic.
 
@@ -200,9 +200,9 @@ Draw a filter sweep and learn exact point editing.
 
 1. Choose a melodic track with several attacks. In Generator, use Additive → Waveform → Sawtooth so the filter has harmonics to remove.
 2. In Filter, enable the filter, choose lowpass, set Key Follow to 0% and Q to 1.
-3. Open Automation and enable Develop this track. Choose Add motion curve, set Control to the filter cutoff/base control, Clock to song and Curve to linear.
+3. Open Automation and enable Develop this track. Choose Cutoff in Automate a control, select Add lane, keep Song and choose Linear.
 4. Select the first graph point. Set Beat to 0 and Value to 48. Select the other point and set Beat to 4 and Value to 96. These values are MIDI pitch units for cutoff, not Hz.
-5. Use Fit points. Drag a point to audition a different shape on the next Play. Snap affects graph edits; typed beat/value inputs remain exact.
+5. Use Fit all. Drag a point to audition a different shape on the next Play. Snap affects graph edits; typed beat/value inputs remain exact.
 6. Play an arrangement at least four beats long to hear the full sweep. Editing a developed track stops playback; Play again after the edit.
 7. For repeating per-note motion, use Clock → note, or use an envelope/LFO in Modulation. Save when satisfied.
 
@@ -1221,7 +1221,7 @@ Draw beat-based curves with exact numeric editing and keyboard control.
 
 ### Create a curve
 
-Enable Develop this track and Add motion curve. Choose Control, Curve (linear, smooth or step) and Clock. Song uses beats from song start; note uses beats since each attack. Shared bus controls and return curves use song time. Optional drum Lane restricts compatible voice controls. Discrete controls require step interpolation.
+Enable Develop this track. Search Automate a control, select a parameter and choose Add lane. Each new lane starts flat across the visible beats. Select Linear, Smooth or Step. Song counts from the start of the song. Per note counts from each attack. Shared bus controls and return curves use song time. Optional drum Lane restricts compatible voice controls. Discrete controls require step interpolation.
 
 Continuous filter/level/send controls can change while notes sound. Voice envelopes and discrete settings are captured at attacks. Multiple curves for one control are evaluated in order; the last connected curve wins.
 
@@ -1230,11 +1230,14 @@ Continuous filter/level/send controls can change while notes sound. Voice envelo
 | Action | How |
 | --- | --- |
 | Add / select | Click empty graph space to add a point. Clicking an existing beat selects that point. Add point appends a point four beats after the last. |
-| Move | Drag a handle. A completed drag commits one edit; Escape or pointer cancellation restores the pre-drag curve. |
+| Move | Use Point to drag a handle. Escape or pointer cancellation restores the previous curve. |
+| Pencil | Drag across the beats you want to replace. Snap fills in grid points between samples. Off uses the pointer samples directly. Release to commit the entire stroke. |
+| Erase and undo | Choose Erase and tap handles. The lane arrows undo and redo up to 40 point edits while the editor stays open. Ctrl or Command + Z undoes, and Shift redoes. |
+| Loop | Repeat the span from the first point to the last. Faint copies show repeats. Edit the original handles to change every repeat. Match the endpoint values to avoid jumps. |
 | Precise values | Select a point for Beat/Value fields. All points expands the numeric table. Numeric inputs are exact and ignore snapping. |
-| Snap | Default ¼ beat. Choose Off, 1, ½, ¼, ⅛ or ¹⁄₁₆ beat for graph/keyboard timing. |
+| Snap | The default is 1/4 beat. Choose Off or a grid from 1 beat to 1/16 beat for pointer and keyboard timing. |
 | Keyboard | Focus a handle. Left/right change beat by snap (0.01 when Off); up/down change value. Shift makes numeric moves ten times larger. Delete/Backspace removes the point. |
-| Navigate | From / To select the visible beat range. Fit points includes the stored points; view changes do not alter the curve. |
+| Navigate | Zoom or page through all lanes together, or type From and To. Fit all includes every lane in the group. Collapse a lane to a miniature preview. These controls leave your project unchanged. |
 | Discrete values | Stepped bands and a value select prevent intermediate enum values. |
 
 ### Validation and playback
@@ -1282,7 +1285,7 @@ Send tracks or drum lanes into shared ordered effect chains.
 1. Enable Develop this track in Phrases, then open Routing and Add dub return. Give it a name and set Return level (dB).
 2. Raise This track send from its silent default of −96 dB. For drums, Individual lane sends can override the track send.
 3. Add delay, filter, saturation or gain processors. Use the up arrows to set processing order; delete a processor to remove it.
-4. Expand Return motion and Add curve to automate a return control. Use the same graph, snap and numeric editing as track Automation.
+4. Expand Return motion, choose a control and use Add lane. Use the same graph, snap and numeric editing as track Automation.
 
 ### Routing and processor behavior
 

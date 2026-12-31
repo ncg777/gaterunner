@@ -6,7 +6,7 @@ export const clamp = (value: number, min: number, max: number) => Math.max(min, 
 export const copyCurve = (curve: Automation): Automation => ({ ...curve, points: curve.points.map(p => ({ ...p })) });
 
 export function fitBeatRange(points: readonly ControlPoint[]): BeatRange {
-  return { start: 0, end: Math.min(MAX_AUTOMATION_BEAT, Math.max(16, ...points.map(p => Number.isFinite(p.beat) ? p.beat : 0))) };
+  return { start: 0, end: Math.min(MAX_AUTOMATION_BEAT, points.reduce((end, p) => Number.isFinite(p.beat) ? Math.max(end, p.beat) : end, 16)) };
 }
 export function snapBeat(beat: number, step: number): number {
   return clamp(step > 0 ? Math.round(beat / step) * step : beat, 0, MAX_AUTOMATION_BEAT);
@@ -80,5 +80,67 @@ export function curvePath(curve: Automation, definition: ParameterDefinition, ra
         : ` L ${next.x} ${next.y}`;
     previous = next;
   }
+  if (curve.loop && curve.points.length > 1) return path;
   return `${path} H ${Math.max(width, previous.x)}`;
+}
+
+/** Zoom around the centre, or page by a fraction of the visible span. */
+export function navigateBeats(range: BeatRange, factor: number, pages = 0): BeatRange {
+  const span = range.end - range.start;
+  const size = clamp(span * factor, 1 / 16, MAX_AUTOMATION_BEAT);
+  const start = clamp(range.start + (span - size) / 2 + pages * span, 0, MAX_AUTOMATION_BEAT - size);
+  return { start, end: start + size };
+}
+
+export function beatGrid(range: BeatRange, width: number, snap: number, meter: number) {
+  const span = range.end - range.start;
+  let step = snap || 1 / 64;
+  while (step * width / span < 12) step *= 2;
+  let labelStep = step;
+  while (labelStep * width / span < 54) labelStep *= 2;
+  const ticks = [];
+  for (let i = Math.ceil(range.start / step); i <= Math.floor(range.end / step); i++) {
+    const beat = i * step;
+    ticks.push({ beat, x: (beat - range.start) * width / span, bar: beat % meter === 0, label: beat % labelStep === 0 });
+  }
+  return ticks;
+}
+
+/** Replace the swept interval. Bound work even for a single fast pointer jump over a long song. */
+export function pencilStroke(points: ControlPoint[], from: ControlPoint, to: ControlPoint,
+  definition: ParameterDefinition, snap: number): ControlPoint[] {
+  const [left, right] = from.beat < to.beat ? [from, to] : [to, from];
+  const result = points.filter(p => p.beat < left.beat);
+  if (left.beat !== right.beat) {
+    result.push(left);
+    if (snap > 0) {
+      const stride = snap * Math.max(1, Math.ceil((right.beat - left.beat) / snap / 512));
+      const options = definition.options;
+      const value = (p: ControlPoint) => options ? options.indexOf(p.value) : Number(p.value);
+      for (let beat = (Math.floor(left.beat / stride) + 1) * stride; beat < right.beat; beat += stride) {
+        const t = (beat - left.beat) / (right.beat - left.beat);
+        const y = value(left) * (1 - t) + value(right) * t;
+        result.push({ beat, value: options ? options[Math.round(y)] : clamp(y, ...valueBounds(definition)) });
+      }
+    }
+  }
+  result.push(to.beat === right.beat ? to : right);
+  for (const p of points) if (p.beat > right.beat) result.push(p);
+  return result;
+}
+
+/** Offsets for reusing the original SVG path. Subpixel loops get a shaded region instead. */
+export function loopPreview(curve: Automation, range: BeatRange, width: number) {
+  if (!curve.loop || curve.points.length < 2) return;
+  const first = curve.points[0].beat, last = curve.points.at(-1)!.beat;
+  const period = last - first;
+  if (period <= 0 || last >= range.end) return;
+  const scale = width / (range.end - range.start);
+  const start = Math.max(0, (last - range.start) * scale);
+  const offsets: number[] = [];
+  if (period * scale >= 3) {
+    const cycle = Math.max(1, Math.floor((range.start - first) / period));
+    for (let i = cycle; i < cycle + 512 && first + period * i < range.end; i++) offsets.push(period * i * scale);
+  }
+  return { start, offsets };
 }

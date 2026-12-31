@@ -1,5 +1,10 @@
 # GateRunner
 
+## 2026.12.31
+
+- Search for a control in **Automation** or **Return motion**, then choose **Add lane**. Compare curves on a shared beat grid, zoom, collapse lanes and preview loop repeats.
+- Use **Point** for breakpoints, **Pencil** to redraw a passage and **Erase** to remove handles. Each lane has point undo and redo. See the [implementation plan](AUTOMATION_LANES.md).
+
 ## 2026.12.25
 
 - Fixed the playback error when selecting a sidechain key track with a worklet synth or Master Pulse active.
@@ -93,7 +98,7 @@ Version **2026.11.02** added graphical automation in **Automation** and
 curve, and use the selected-point inputs or expandable **All points** table for
 precise values. Beat snapping defaults to a quarter beat; choose another division
 or Off. Arrow keys adjust focused points, Delete removes them, and Escape cancels
-a drag. **From**, **To**, and **Fit points** control the visible beat range. Track
+a drag. **From**, **To**, and **Fit all** control the visible beat range. Track
 and return curves retain their existing project format and playback behavior.
 
 ![Graphical automation editor](screenshots/automation-desktop.png)
