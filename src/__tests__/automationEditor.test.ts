@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { curveValue, parameterDefinitions, returnParameterDefinitions, type Automation, type ParameterDefinition } from '../domain/development.js';
-import { copyCurve, curveError, curvePath, editPoint, fitBeatRange, pointFromPosition, pointPosition, retargetCurve, snapBeat } from '../domain/automationEditor.js';
+import { beatGrid, loopPreview, navigateBeats, pencilStroke, copyCurve, curveError, curvePath, editPoint, fitBeatRange, pointFromPosition, pointPosition, retargetCurve, snapBeat } from '../domain/automationEditor.js';
 
 const definition: ParameterDefinition = { label: 'Level', min: -96, max: 24, scope: 'bus', continuous: true };
 const curve = (): Automation => ({ id: 'level', target: 'gain', interpolation: 'smooth', clock: 'song', points: [{ beat: 0, value: -48 }, { beat: 8, value: 12 }] });
@@ -68,4 +68,46 @@ test('invalid imported data stays intact until explicitly repaired', () => {
   const repaired = editPoint(input, 0, { beat: 0, value: -48 }, definition);
   assert.notEqual(typeof repaired, 'string'); if (typeof repaired !== 'string') assert.equal(curveError(repaired.curve, definition), '');
   assert.ok(curveError(curve(), undefined));
+});
+
+test('pencil fills snapped beats in either direction and keeps unswept values exact', () => {
+  const start = { beat: 1, value: -12 }, end = { beat: 2, value: 0 };
+  const outside = { beat: 2.00001, value: -3.123456789 };
+  const points = [curve().points[0], { beat: 1.1, value: 10 }, end, outside];
+  const forward = pencilStroke(points, start, end, definition, .25);
+  assert.deepEqual(forward, [points[0], start, { beat: 1.25, value: -9 }, { beat: 1.5, value: -6 },
+    { beat: 1.75, value: -3 }, end, outside]);
+  assert.deepEqual(pencilStroke(points, end, start, definition, .25), forward);
+  assert.deepEqual(pencilStroke(points, start, end, definition, 0), [points[0], start, end, outside]);
+  const replacement = { beat: 2, value: 5 };
+  assert.equal(pencilStroke(points, end, replacement, definition, .25)[2], replacement);
+  assert.equal(points[2].value, 0);
+  assert.ok(pencilStroke([], start, { ...end, beat: 1e7 }, definition, 1 / 16).length <= 514);
+});
+
+test('categorical strokes emit only valid steps', () => {
+  const def = parameterDefinitions().filterEnabled;
+  const points = pencilStroke([], { beat: 0, value: true }, { beat: 4, value: false }, def, 1);
+  assert.deepEqual(points.map(p => p.value), [true, true, true, false, false]);
+  assert.equal(curveError({ ...curve(), points, interpolation: 'step' }, def), '');
+});
+
+test('navigation clamps at timeline limits and grid density adapts to the viewport', () => {
+  const range = { start: 0, end: 16 };
+  assert.deepEqual(navigateBeats(range, .5), { start: 4, end: 12 });
+  assert.deepEqual(navigateBeats(range, 1, -.5), range);
+  assert.deepEqual(navigateBeats(range, 1, .5), { start: 8, end: 24 });
+  assert.equal(navigateBeats({ start: 9999992, end: 1e7 }, 2).end, 1e7);
+  assert.deepEqual(beatGrid(range, 800, .25, 3).filter(t => t.bar).map(t => t.beat), [0,3,6,9,12,15]);
+  assert.ok(beatGrid({ start: 0, end: 1e7 }, 320, 1/16, 4).length < 30);
+});
+
+test('loop graphics end at the original endpoint and repeat only across the viewport', () => {
+  const input = { ...curve(), loop: true }, range = { start: 0, end: 24 };
+  assert.doesNotMatch(curvePath(input, definition, range, 720, 200), / H /);
+  assert.deepEqual(loopPreview(input, range, 720), { start: 240, offsets: [240, 480] });
+  assert.deepEqual(loopPreview(input, { start: 16, end: 24 }, 240), { start: 0, offsets: [480] });
+  assert.equal(curveValue(input, 16, 0), input.points[0].value);
+  assert.deepEqual(loopPreview(input, { start: 0, end: 1e7 }, 320)?.offsets, []);
+  assert.equal(loopPreview(curve(), range, 720), undefined);
 });

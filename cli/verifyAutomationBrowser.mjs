@@ -89,6 +89,38 @@ try {
   const exact = 7.123456789;
   await evaluate(`(()=>{const input=${curve}.querySelector('[aria-label="Selected point beat"]');input.value='${exact}';input.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(80);
   assert.equal(await evaluate('app.getDraftData().tracks[0].development.automation[0].points.at(-1).beat'), exact);
+  // Pencil, undo and redo each publish a single change. Moving the viewport is view-only.
+  const clickTool = async name => {
+    await evaluate(`[...${curve}.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === '${name}').click()`);
+    await delay(70);
+  };
+  const beforeStroke = await evaluate('JSON.stringify(app.getDraftData())');
+  const count = await evaluate('commits');
+  await clickTool('Pencil');
+  const graph = await evaluate(`(()=>{const el=${curve}.querySelector('.curve-background');el.scrollIntoView({block:'center'});return el.getBoundingClientRect().toJSON()})()`);
+  const first = { x: graph.x + graph.width / 8, y: graph.y + graph.height * .75 };
+  const last = { x: graph.x + graph.width * .375, y: graph.y + graph.height * .25 };
+  await mouse('mousePressed', first, { button:'left', clickCount:1 });
+  await mouse('mouseMoved', last, { button:'left', buttons:1 });
+  assert.equal(await evaluate('commits'), count);
+  await mouse('mouseReleased', last, { button:'left', clickCount:1 }); await delay(100);
+  assert.equal(await evaluate('commits'), count + 1);
+  assert.equal(await evaluate('app.getDraftData().tracks[0].development.automation[0].points.length'), 19);
+  await clickTool('Undo point edit');
+  assert.equal(await evaluate('JSON.stringify(app.getDraftData())'), beforeStroke);
+  await clickTool('Redo point edit');
+  assert.equal(await evaluate('app.getDraftData().tracks[0].development.automation[0].points.length'), 19);
+  await clickTool('Erase');
+  const erasing = await position(4);
+  await mouse('mousePressed', erasing, { button:'left', clickCount:1 });
+  await mouse('mouseReleased', erasing, { button:'left', clickCount:1 }); await delay(100);
+  assert.equal(await evaluate('app.getDraftData().tracks[0].development.automation[0].points.length'), 18);
+  await clickTool('Undo point edit'); await clickTool('Undo point edit'); await clickTool('Point');
+  await clickTool('Collapse lane'); await clickTool('Expand lane');
+  await evaluate(`document.querySelector('[aria-label="Zoom in"]').click()`); await delay(60);
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Visible start beat"]').valueAsNumber`), 4);
+  await evaluate(`[...document.querySelectorAll('.timeline button')].find(b=>b.textContent==='Fit all').click()`);
+  assert.equal(await evaluate('JSON.stringify(app.getDraftData())'), beforeStroke);
   // Categorical, bus and note targets retain the existing contract.
   await evaluate(`(()=>{const p=app.getDraftData();p.tracks[0].development.automation.push({id:'type',target:'filterType',clock:'note',interpolation:'step',points:[{beat:0,value:'lowpass'},{beat:4,value:'highpass'}]});app.applyDraftData(p);})()`); await delay(100);
   assert.equal(await evaluate(`document.querySelectorAll('.automation-editor')[1].querySelectorAll('.curve-point').length`), 2);
@@ -100,7 +132,7 @@ try {
   await evaluate(`(()=>{const titles=[...document.querySelectorAll('.v-expansion-panel-title')];titles.find(e=>e.textContent.includes('Return motion')).click();})()`); await delay(300);
   const returnEditor = `document.querySelector('[aria-label="Return level automation editor"]')`;
   assert.equal(await evaluate(`Boolean(${returnEditor})`), true);
-  await evaluate(`(async()=>{const {nextTick}=await import('/gaterunner/node_modules/.vite/deps/vue.js');const editor=${returnEditor};editor.querySelector('[data-point-index="1"]').focus();await nextTick();const input=editor.querySelector('[aria-label="Selected point value"]');input.value='-12.3456789';input.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(100);
+  await evaluate(`(async()=>{const editor=${returnEditor};editor.querySelector('[data-point-index="1"]').focus();await app.$nextTick();const input=editor.querySelector('[aria-label="Selected point value"]');input.value='-12.3456789';input.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(100);
   assert.equal(await evaluate('app.getDraftData().studio.returns[0].automation[0].points[1].value'), -12.3456789);
   await evaluate(`${returnEditor}.scrollIntoView({block:'center'})`); await delay(100); await screenshot('return-desktop.png');
   // Round-trip through actual preset normalization/serialization.
@@ -125,9 +157,17 @@ try {
   assert.equal(await evaluate('JSON.stringify(app.getDraftData())'), replacement, 'Project replacement cancels a drag');
   await evaluate(`window.firstTrack=app.selectedTrackId;app.addTrack('melodic');app.openDock('motion')`); await delay(100);
   assert.equal(await evaluate(`document.querySelector('.development-panel .v-window-item--active').querySelectorAll('.automation-editor').length`), 0, 'New track does not inherit curve state');
+  await evaluate(`document.querySelector('.v-window-item--active .lane-create button.v-btn').click()`); await delay(120);
+  assert.equal(await evaluate(`${curve}.querySelector('[aria-label="Control"]').value`), 'filterFrequency');
+  await evaluate(`(()=>{const control=${curve}.querySelector('[aria-label="Control"]');control.value='gain';control.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await delay(80);
+  assert.equal(await evaluate(`${curve}.querySelector('[aria-label="Clock"]') === null`), true, 'Bus has song clock only');
+  await clickTool('Loop');
+  await evaluate(`document.querySelector('[aria-label="Zoom out"]').click()`); await delay(80);
+  assert.equal(await evaluate(`${curve}.querySelectorAll('.curve-line-layer use').length`), 1, 'Loop shows a repeat');
   await evaluate('app.selectedTrackId=firstTrack'); await delay(100);
   assert.equal(await evaluate(`${curve}.querySelectorAll('.curve-point').length`), 3, 'Returning to a track restores its saved curve');
   assert.deepEqual(errors, [], 'No browser exceptions');
-  const report = { dragCommitCount: 1, playbackInvalidation: true, cancellation: true, insertion: true, keyboard: true, preciseNumericInput: true, categorical: true, returnEditing: true, roundTrip: true, responsive: true, touchEditing: true, projectReplacement: true, trackSwitching: true, browserErrors: errors.length };
+  const report = { createLane: true, loopPreview: true, pencil: true, history: true, erase: true, zoom: true, dragCommitCount: 1, playbackInvalidation: true, cancellation: true, insertion: true, keyboard: true, preciseNumericInput: true, categorical: true, returnEditing: true, roundTrip: true, responsive: true, touchEditing: true, projectReplacement: true, trackSwitching: true, browserErrors: errors.length };
   writeFileSync(resolve(output, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
 } finally { socket?.close(); chrome.kill(); }
